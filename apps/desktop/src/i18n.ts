@@ -43,10 +43,13 @@ const en = {
   engine_language: 'Engine language', backend: 'Backend', backend_cpu: 'Native CPU',
   privacy_note: 'Recognition runs on this device. Word times are estimates from the recognition model.',
 
-  editor_title: 'Transcript editor', editor_intro: 'Click a word to correct it. The original text and its timing are kept.',
+  editor_title: 'Transcript editor', editor_intro: 'Double-click a word, or press Enter on it, to correct it; when the audio is available a single click plays from that word. The original text and its timing are kept.',
   editor_empty: 'There is no transcript to edit yet. Record speech or open a file first.',
   editor_version: 'Text to export', version_original: 'Original', version_normalized: 'Normalized Persian', version_edited: 'With my edits',
-  editor_edited: 'Edited words', editor_reset: 'Undo all edits', editor_edit_hint: 'Press Enter to save or Escape to cancel.',
+  editor_edited: 'Edited words', editor_reset: 'Undo all edits', editor_edit_hint: 'Press Enter to save or Escape to cancel.', editor_word_hint: 'Click to play from here, double-click to edit',
+  player_play: 'Play', player_pause: 'Pause', player_back: 'Back 5 seconds', player_forward: 'Forward 5 seconds', player_speed: 'Playback speed',
+  player_waveform: 'Audio position', player_play_from: 'Play from here', player_word_hint: 'Click any word to play the audio from that point.',
+  player_truncated: 'Only the first two hours of this session are kept for playback.',
   editor_needs_review: 'Edited word: its timing was not re-aligned.', editor_export_error: 'This transcript could not be exported:',
   normalized_note: 'Normalized Persian replaces Arabic ي and ك with Persian ی and ک. Nothing else is changed.',
 
@@ -103,10 +106,13 @@ const fa: Record<Key, string> = {
   engine_language: 'زبان موتور', backend: 'پردازش', backend_cpu: 'پردازنده (CPU)',
   privacy_note: 'تشخیص گفتار روی همین دستگاه انجام می‌شود. زمان کلمه‌ها تخمینی و از مدل تشخیص گرفته شده است.',
 
-  editor_title: 'ویرایشگر متن', editor_intro: 'روی هر کلمه بزنید تا اصلاحش کنید. متن اصلی و زمان آن حفظ می‌شود.',
+  editor_title: 'ویرایشگر متن', editor_intro: 'برای اصلاح، روی کلمه دوبار کلیک کنید یا Enter بزنید؛ وقتی صدا در دسترس است، یک کلیک صدا را از همان کلمه پخش می‌کند. متن اصلی و زمان آن حفظ می‌شود.',
   editor_empty: 'هنوز متنی برای ویرایش وجود ندارد. ابتدا گفتار ضبط کنید یا یک فایل را باز کنید.',
   editor_version: 'متنِ خروجی', version_original: 'اصلی', version_normalized: 'فارسی یکدست‌شده', version_edited: 'همراه با ویرایش‌های من',
-  editor_edited: 'کلمه‌های ویرایش‌شده', editor_reset: 'بازگردانی همه ویرایش‌ها', editor_edit_hint: 'برای ذخیره Enter و برای انصراف Escape را بزنید.',
+  editor_edited: 'کلمه‌های ویرایش‌شده', editor_reset: 'بازگردانی همه ویرایش‌ها', editor_edit_hint: 'برای ذخیره Enter و برای انصراف Escape را بزنید.', editor_word_hint: 'کلیک: پخش از همین‌جا، دوبار کلیک: ویرایش',
+  player_play: 'پخش', player_pause: 'توقف', player_back: '۵ ثانیه عقب', player_forward: '۵ ثانیه جلو', player_speed: 'سرعت پخش',
+  player_waveform: 'موقعیت صدا', player_play_from: 'پخش از همین‌جا', player_word_hint: 'روی هر کلمه کلیک کنید تا صدا از همان نقطه پخش شود.',
+  player_truncated: 'فقط دو ساعت اول این نشست برای پخش نگه داشته می‌شود.',
   editor_needs_review: 'کلمه ویرایش‌شده؛ زمان آن دوباره هم‌تراز نشده است.', editor_export_error: 'گرفتن خروجی از این متن ممکن نشد:',
   normalized_note: 'در فارسی یکدست‌شده «ي» و «ك» عربی به «ی» و «ک» فارسی تبدیل می‌شوند. چیز دیگری تغییر نمی‌کند.',
 

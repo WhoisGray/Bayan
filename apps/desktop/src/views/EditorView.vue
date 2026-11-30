@@ -3,9 +3,11 @@ import { computed, nextTick, ref } from 'vue'
 import { Undo2, Copy, Check } from 'lucide-vue-next'
 import { analyzeText, exportTranscript, normalizePersian, wordText, type TextVersion } from '../../../../packages/transcript-utils/index.ts'
 import { t, formatNumber } from '../i18n'
-import { edits, hasTranscript, notice, settings, transcript, view } from '../store'
+import { audio, edits, hasTranscript, isPlayingAt, notice, seek, settings, transcript, view } from '../store'
+import { vFollow } from '../follow'
 import { clock } from '../format'
 import ExportControl from '../components/ExportControl.vue'
+import AudioPlayer from '../components/AudioPlayer.vue'
 
 const versions: { id: TextVersion; label: 'version_original' | 'version_normalized' | 'version_edited' }[] = [
   { id: 'original', label: 'version_original' }, { id: 'normalized', label: 'version_normalized' }, { id: 'edited', label: 'version_edited' },
@@ -67,6 +69,7 @@ async function copyText() {
           <button type="button" class="ghost" :disabled="!editedCount" @click="reset"><Undo2 :size="15" />{{ t('editor_reset') }}</button>
         </div>
       </div>
+      <div v-if="audio.url" class="player-bar"><AudioPlayer /></div>
       <div class="stats">
         <div><span>{{ t('stat_segments') }}</span><strong>{{ formatNumber(transcript.segments.length) }}</strong></div>
         <div><span>{{ t('stat_words') }}</span><strong>{{ formatNumber(wordCount) }}</strong></div>
@@ -75,13 +78,13 @@ async function copyText() {
       <p v-if="settings.textVersion === 'normalized'" class="hint pad">{{ t('normalized_note') }}</p>
       <p v-if="exportError" class="message error" role="alert">{{ t('editor_export_error') }} {{ exportError }}</p>
       <div class="segments editor" :style="{ fontSize: settings.fontSize + 'px' }">
-        <article v-for="(row, index) in rows" :key="row.segment.id" class="seg" :class="{ fa: row.profile.persian, en: !row.profile.persian }">
+        <article v-for="(row, index) in rows" :key="row.segment.id" v-follow="isPlayingAt(row.segment.startMs, row.segment.endMs)" class="seg" :class="{ current: isPlayingAt(row.segment.startMs, row.segment.endMs), fa: row.profile.persian, en: !row.profile.persian }">
           <header class="seg-meta"><span class="seg-index">{{ index + 1 }}</span><span class="mono" dir="ltr">{{ clock(row.segment.startMs) }} – {{ clock(row.segment.endMs) }}</span></header>
           <p class="seg-text words" :dir="row.profile.direction" :lang="row.profile.persian ? 'fa' : 'en'">
             <template v-for="(word, i) in row.segment.words" :key="word.id">
               <span v-if="i && !word.join">{{ ' ' }}</span>
               <input v-if="editing === word.id" :ref="el => { if (el) input = el as HTMLInputElement }" v-model="draft" class="word-input" :style="{ width: Math.max(4, draft.length + 2) + 'ch' }" :aria-label="word.text" :title="t('editor_edit_hint')" @keydown.enter.prevent="commit(word.id, word.text)" @keydown.esc.prevent="cancel" @blur="commit(word.id, word.text)">
-              <button v-else type="button" class="word" :class="{ edited: word.editedText !== undefined }" :title="word.editedText !== undefined ? t('editor_needs_review') : undefined" @click="begin(word.id, wordText(word, 'edited'))"><bdi>{{ settings.textVersion === 'normalized' ? normalizePersian(wordText(word, 'edited')) : wordText(word, settings.textVersion) }}</bdi><Check v-if="word.editedText !== undefined" :size="11" class="mark" /></button>
+              <button v-else type="button" class="word" :class="{ edited: word.editedText !== undefined, now: isPlayingAt(word.startMs, word.endMs) }" :title="word.editedText !== undefined ? t('editor_needs_review') : audio.url ? t('editor_word_hint') : undefined" @click="audio.url ? seek(word.startMs / 1000, true) : begin(word.id, wordText(word, 'edited'))" @dblclick="begin(word.id, wordText(word, 'edited'))" @keydown.enter.prevent="begin(word.id, wordText(word, 'edited'))"><bdi>{{ settings.textVersion === 'normalized' ? normalizePersian(wordText(word, 'edited')) : wordText(word, settings.textVersion) }}</bdi><Check v-if="word.editedText !== undefined" :size="11" class="mark" /></button>
             </template>
           </p>
         </article>

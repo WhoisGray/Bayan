@@ -23,7 +23,7 @@ const quick: { view: View; icon: typeof Mic; title: 'nav_live' | 'nav_files' | '
       </div>
       <div class="hero-actions">
         <button type="button" class="primary big" @click="view = 'live'"><Mic :size="18" />{{ t('home_start_live') }}</button>
-        <button type="button" class="ghost outlined" @click="view = 'files'"><FileAudio :size="16" />{{ t('home_open_file') }}</button>
+        <button type="button" class="ghost outlined" @click="view = 'files'"><FileAudio :size="18" />{{ t('home_open_file') }}</button>
       </div>
     </section>
 

@@ -6,8 +6,13 @@ use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, thread, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod session_audio;
+use session_audio::SessionAudio;
+
+type Audio = Arc<Mutex<SessionAudio>>;
+
 #[derive(Default)]
-struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>> }
+struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,7 +108,8 @@ fn start_worker(app: &AppHandle, language: &str) -> Result<Worker, String> {
     if !matches!(response(&worker)?, Response::Started) { return Err("Could not start recognition".into()); }
     Ok(worker)
 }
-fn push(worker: &Worker, app: &AppHandle, samples: Vec<f32>) -> Result<(), String> {
+fn push(worker: &Worker, app: &AppHandle, audio: &Audio, samples: Vec<f32>) -> Result<(), String> {
+    if let Ok(mut audio) = audio.lock() { audio.push(&samples); }
     worker.commands.send(Command::Push(samples)).map_err(|e| e.to_string())?;
     match response(worker)? { Response::Events(events) => { emit_events(app, events); Ok(()) }, _ => Err("Unexpected recognition response".into()) }
 }
@@ -120,7 +126,7 @@ fn begin(state: &Controller, language: &str) -> Result<Arc<AtomicBool>, String> 
     if active.is_some() { return Err("A transcription is already active".into()); }
     let stop = Arc::new(AtomicBool::new(false)); *active = Some(stop.clone()); Ok(stop)
 }
-fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc<AtomicBool>, language: String, file: bool) {
+fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, stop: Arc<AtomicBool>, language: String, file: bool) {
     thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
             let path = if file {
@@ -130,6 +136,8 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
                 }
             } else { None };
             if stop.load(Ordering::Relaxed) { return Ok(()); }
+            if let Ok(mut audio) = audio.lock() { audio.clear(); }
+            let _ = app.emit("asr-audio", json!({"seconds":0.0,"truncated":false}));
             status(&app, "loading", "loading_model", "Loading the speech model");
             let worker = start_worker(&app, &language)?;
             if let Some(path) = path {
@@ -151,7 +159,7 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
                 let mut failure = None;
                 for samples in receiver.iter() {
                     if stop.load(Ordering::Relaxed) { failure = Some("Transcription cancelled".to_string()); break; }
-                    if let Err(e) = push(&worker, &app, samples) { failure = Some(e); break; }
+                    if let Err(e) = push(&worker, &app, &audio, samples) { failure = Some(e); break; }
                 }
                 drop(receiver);
                 let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly".to_string())?;
@@ -163,7 +171,7 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
                 status(&app, "recording", "recording", "Recording");
                 while !stop.load(Ordering::Relaxed) {
                     match capture.events.recv_timeout(Duration::from_millis(100)) {
-                        Ok(audio_processing::CaptureEvent::Samples(samples)) => push(&worker, &app, samples)?,
+                        Ok(audio_processing::CaptureEvent::Samples(samples)) => push(&worker, &app, &audio, samples)?,
                         Ok(audio_processing::CaptureEvent::Error(e)) => return Err(e),
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
                         Err(_) => return Err("Microphone capture ended unexpectedly".into()),
@@ -172,7 +180,7 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
                 capture.request_stop();
                 while let Ok(event) = capture.events.recv() {
                     match event {
-                        audio_processing::CaptureEvent::Samples(samples) => push(&worker, &app, samples)?,
+                        audio_processing::CaptureEvent::Samples(samples) => push(&worker, &app, &audio, samples)?,
                         audio_processing::CaptureEvent::Error(e) => return Err(e),
                     }
                 }
@@ -182,6 +190,9 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
             finish(worker, &app)
         }));
         if let Ok(mut guard) = active.lock() { *guard = None; }
+        if let Ok(audio) = audio.lock() {
+            if !audio.is_empty() { let _ = app.emit("asr-audio", json!({"seconds":audio.seconds(),"truncated":audio.truncated()})); }
+        }
         match result {
             Ok(Ok(())) => status(&app, "idle", "done", "Ready"),
             Ok(Err(e)) if e == "Transcription cancelled" => status(&app, "idle", "cancelled", "Cancelled"),
@@ -192,11 +203,24 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, stop: Arc
 }
 #[tauri::command]
 fn start_recording(app: AppHandle, state: State<'_, Controller>, language: String) -> Result<(), String> {
-    let stop = begin(&state, &language)?; launch(app, state.active.clone(), stop, language, false); Ok(())
+    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, false); Ok(())
 }
 #[tauri::command]
 fn transcribe_file(app: AppHandle, state: State<'_, Controller>, language: String) -> Result<(), String> {
-    let stop = begin(&state, &language)?; launch(app, state.active.clone(), stop, language, true); Ok(())
+    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, true); Ok(())
+}
+/// The audio of the last session as a WAV file, for playback in the webview.
+#[tauri::command]
+fn session_audio(state: State<'_, Controller>) -> Result<tauri::ipc::Response, String> {
+    if state.active.lock().map_err(|_| "Controller unavailable")?.is_some() { return Err("A transcription is still running".into()); }
+    let audio = state.audio.lock().map_err(|_| "Audio unavailable")?;
+    if audio.is_empty() { return Err("No audio recorded".into()); }
+    Ok(tauri::ipc::Response::new(audio.wav()))
+}
+/// Peak levels for drawing the waveform of the last session.
+#[tauri::command]
+fn session_peaks(state: State<'_, Controller>, count: usize) -> Result<Vec<f32>, String> {
+    Ok(state.audio.lock().map_err(|_| "Audio unavailable")?.peaks(count))
 }
 #[tauri::command]
 fn stop_recording(state: State<'_, Controller>) -> Result<(), String> {
@@ -205,6 +229,6 @@ fn stop_recording(state: State<'_, Controller>) -> Result<(), String> {
 }
 fn main() {
     tauri::Builder::default().manage(Controller::default())
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, start_recording, stop_recording, transcribe_file])
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, session_peaks, start_recording, stop_recording, transcribe_file])
         .run(tauri::generate_context!()).expect("failed to start SttBan");
 }

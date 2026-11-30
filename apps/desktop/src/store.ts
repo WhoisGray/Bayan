@@ -92,8 +92,64 @@ export const transcript = computed<Transcript>(() => {
 })
 export const hasTranscript = computed(() => committed.value.length > 0 || partial.value.length > 0)
 
+/** Playback of the audio the recognizer heard; its timeline matches the word times. */
+export const audio = reactive({ url: '', seconds: 0, truncated: false, peaks: [] as number[], playing: false, time: 0, rate: 1 })
+const player: HTMLAudioElement | null = typeof Audio === 'undefined' ? null : new Audio()
+let frame = 0
+function tick() {
+  if (!player) return
+  audio.time = player.currentTime
+  if (audio.playing) frame = requestAnimationFrame(tick)
+}
+if (player) {
+  player.preload = 'auto'
+  player.addEventListener('play', () => { audio.playing = true; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick) })
+  player.addEventListener('pause', () => { audio.playing = false; audio.time = player.currentTime })
+  player.addEventListener('ended', () => { audio.playing = false; audio.time = player.duration || audio.seconds })
+  player.addEventListener('seeked', () => { audio.time = player.currentTime })
+}
+
+export function resetAudio() {
+  player?.pause()
+  if (player) player.removeAttribute('src')
+  if (audio.url) URL.revokeObjectURL(audio.url)
+  Object.assign(audio, { url: '', seconds: 0, truncated: false, peaks: [], playing: false, time: 0 })
+}
+
+async function loadAudio(seconds: number, truncated: boolean) {
+  resetAudio()
+  try {
+    const wav = await invoke<ArrayBuffer>('session_audio')
+    const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }))
+    const peaks = await invoke<number[]>('session_peaks', { count: 1200 })
+    Object.assign(audio, { url, seconds, truncated, peaks })
+    if (player) { player.src = url; player.playbackRate = audio.rate }
+  } catch (error) { notice.value = String(error) }
+}
+
+export function togglePlay() {
+  if (!player || !audio.url) return
+  if (player.paused) void player.play(); else player.pause()
+}
+export function seek(seconds: number, play = false) {
+  if (!player || !audio.url) return
+  player.currentTime = Math.min(Math.max(0, seconds), audio.seconds)
+  audio.time = player.currentTime
+  if (play && player.paused) void player.play()
+}
+export function setRate(rate: number) {
+  audio.rate = rate
+  if (player) player.playbackRate = rate
+}
+/** True while playback is inside [startMs, endMs). */
+export function isPlayingAt(startMs: number, endMs: number) {
+  const ms = audio.time * 1000
+  return !!audio.url && ms >= startMs && ms < endMs
+}
+
 export function clearTranscript() {
   committed.value = []; partial.value = []; edits.value = {}; currentLanguage.value = ''; notice.value = ''
+  resetAudio()
 }
 
 function handleEvent(event: AsrEvent) {
@@ -126,6 +182,9 @@ export async function start() {
   try {
     listeners.push(await listen<AsrEvent>('asr-event', event => handleEvent(event.payload)))
     listeners.push(await listen<AsrStatus>('asr-status', event => { status.value = event.payload }))
+    listeners.push(await listen<{ seconds: number; truncated: boolean }>('asr-audio', event => {
+      if (event.payload.seconds > 0) void loadAudio(event.payload.seconds, event.payload.truncated); else resetAudio()
+    }))
     runtime.value = await invoke<RuntimeInfo>('runtime_info')
     ffmpeg.value = await invoke<FfmpegStatus>('ffmpeg_status')
   } catch (error) { status.value = { state: 'error', code: 'error', message: String(error) } }
