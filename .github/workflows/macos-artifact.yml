@@ -3,8 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
 permissions:
-  contents: read
+  contents: write
 jobs:
   package:
     strategy:
@@ -48,3 +49,18 @@ jobs:
             SttBan-macos-${{ matrix.arch }}-unsigned.zip
             SttBan-macos-${{ matrix.arch }}-unsigned.zip.sha256
           if-no-files-found: error
+      - name: Publish the tag as a GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: SttBan ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            SttBan-macos-${{ matrix.arch }}-unsigned.zip
+            SttBan-macos-${{ matrix.arch }}-unsigned.zip.sha256
+          body: |
+            Unsigned macOS builds of SttBan. There is one zip for Apple Silicon (`arm64`) and one for Intel (`x64`), each with a SHA-256 file.
+
+            These builds are not signed with an Apple Developer ID and are not notarized. Gatekeeper blocks a normal double-click. After downloading, open the app from the context menu, or run `xattr -dr com.apple.quarantine` on the unzipped app.
+
+            Recognition is on-device for Persian and English. Opus and some other formats need ffmpeg installed separately. This is not a verified accuracy or microphone release.

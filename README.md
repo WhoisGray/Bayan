@@ -46,7 +46,7 @@ The standalone WASM web build, complete upstream feature parity, long-file behav
 
 ## CI and artifacts
 
-GitHub Actions is configured to check frontend and Rust components and produce macOS build artifacts. The workflows have not yet been verified on hosted runners and do not publish a release. A successful CI build is not a substitute for a microphone, speech accuracy, or installer smoke test on the target device.
+GitHub Actions checks the frontend and Rust components on every push. Pushing a tag named `v*` also builds unsigned macOS app zips (Apple Silicon and Intel) and attaches them to a GitHub Release. Those builds are not Developer ID signed or notarized, and a hosted run of this release workflow has not been verified yet. A successful CI build is not a substitute for a microphone, speech accuracy, or installer smoke test on the target device.
 
 ## Attribution and license
 
