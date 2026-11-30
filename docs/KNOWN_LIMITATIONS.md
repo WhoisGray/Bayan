@@ -1,0 +1,16 @@
+# Known limitations
+
+This project is under development. The macOS development bundle runs and includes verified models; it is not a verified production release. A physical microphone test, benchmark results, cross-platform builds, security audit, and web feature parity remain outstanding. See TASKS.md and PROGRESS.md for current development state.
+
+Upstream's native file mode copies the entire input PCM, so arbitrarily long recordings require additional work for bounded memory and accurate boundary handling. Full-context multi-language selection performs multiple passes and does not establish unrestricted word-level code switching. Actual mixed-language accuracy, timestamps, energy usage and performance on target devices are unmeasured.
+
+The pinned source and web frontend have received an initial review, but the comprehensive upstream audit is incomplete. Model distribution, source notices, dataset attribution and all third-party dependencies require a complete license audit before release.
+
+Upstream word times are estimated from token emission times and VAD, rather than measured ground-truth alignments. Accuracy against annotated references remains unverified.
+
+A native model-loading smoke test using silence has been reported during development. It does not establish successful transcription of actual speech, timing accuracy, recognition quality or real-time performance. Record the exact command and result in PROGRESS.md; do not treat it as a release acceptance test.
+
+2026-11-30 update: An Apple Silicon SttBan app bundle has been built, locally ad hoc signed, installed and opened; this is not a Developer ID signature or notarization. The packaged file workflow has displayed a transcript. Physical microphone capture and its macOS permission flow remain unverified. One Persian speech fixture omitted reference text and misspelled a name; direct upstream streaming reproduced the result, and reference alignment is rated medium. See REAL_SPEECH_SMOKE.md. The broader feature set, security audit, playback synchronization, history, web build, and other platforms remain incomplete.
+
+2026-11-30 update (formats, fonts): Opus, and anything else Symphonia cannot decode, needs ffmpeg; it is detected at run time and is not bundled, so a Finder-launched app finds it only in the usual install locations or beside the executable. Redistributing ffmpeg needs its own license and codec review. Native AAC output for an M4A can be a few hundred samples longer than the source because encoder delay is not trimmed. The ffmpeg path reports no source sample rate or channel count. Text direction and font are decided per committed segment from letter counts; a very short segment with a single foreign word follows that word. Persian digits in the output come from the engine; the interface does not convert them. The Stitch design's menu-bar companion, editor playback with waveform, speaker diarization, batch queue, history, dictionary and benchmark screens are not built, and the interface shows no performance figures because none are measured. The interface was checked in headless Chrome with a mocked backend and has not been inspected inside the Tauri window; the native file picker and the decode-thread pipeline have not been exercised through the application interface.
+

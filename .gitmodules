@@ -1,0 +1,3 @@
+[submodule "vendor/tinyasr"]
+	path = vendor/tinyasr
+	url = https://github.com/dkaraush/tinyasr.git

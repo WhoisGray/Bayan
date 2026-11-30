@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-surface-variant":"#c7c4d7","surface":"#131316","on-primary-container":"#0d0096","primary-fixed":"#e1e0ff","on-tertiary":"#003824","surface-bright":"#39393c","on-secondary-container":"#ffc2c4","tertiary-fixed-dim":"#4edea3","secondary-container":"#b50036","surface-variant":"#353438","primary-fixed-dim":"#c0c1ff","secondary-fixed":"#ffdadb","outline-variant":"#464554","secondary":"#ffb2b7","on-secondary-fixed-variant":"#92002a","on-error":"#690005","surface-container-high":"#2a2a2d","on-secondary":"#67001b","surface-container-low":"#1b1b1e","primary":"#c0c1ff","on-primary-fixed-variant":"#2f2ebe","on-secondary-fixed":"#40000d","inverse-on-surface":"#303033","inverse-surface":"#e4e1e6","tertiary-fixed":"#6ffbbe","on-tertiary-fixed-variant":"#005236","surface-container-highest":"#353438","on-error-container":"#ffdad6","primary-container":"#8083ff","on-tertiary-container":"#000703","inverse-primary":"#494bd6","surface-container":"#1f1f22","surface-dim":"#131316","outline":"#908fa0","on-surface":"#e4e1e6","surface-tint":"#c0c1ff","secondary-fixed-dim":"#ffb2b7","on-primary-fixed":"#07006c","on-tertiary-fixed":"#002113","error-container":"#93000a","error":"#ffb4ab","tertiary-container":"#00885d","background":"#131316","on-background":"#e4e1e6","tertiary":"#4edea3","on-primary":"#1000a9","surface-container-lowest":"#0e0e11"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"margin-window":"0.75rem","space-lg":"1rem","space-xl":"1.5rem","gutter-compact":"0.5rem","space-sm":"0.5rem","space-xs":"0.25rem","margin":"1rem","gutter":"0.75rem","space-md":"0.75rem"},"fontFamily":{"body-md":["Inter"],"headline-lg":["Inter"],"body-lg":["Inter"],"label-sm":["JetBrains Mono"],"headline-sm":["Inter"],"headline-md":["Inter"],"label-md":["JetBrains Mono"],"body-sm":["Inter"]},"fontSize":{"body-md":["0.875rem",{"lineHeight":"1.5rem","letterSpacing":"0em","fontWeight":"400"}],"headline-lg":["1.5rem",{"lineHeight":"2rem","letterSpacing":"-0.02em","fontWeight":"600"}],"body-lg":["1rem",{"lineHeight":"1.65rem","letterSpacing":"-0.005em","fontWeight":"400"}],"label-sm":["0.6875rem",{"lineHeight":"0.875rem","letterSpacing":"0.04em","fontWeight":"500"}],"headline-sm":["1rem",{"lineHeight":"1.5rem","letterSpacing":"-0.01em","fontWeight":"600"}],"headline-md":["1.25rem",{"lineHeight":"1.75rem","letterSpacing":"-0.015em","fontWeight":"600"}],"label-md":["0.75rem",{"lineHeight":"1rem","letterSpacing":"0.02em","fontWeight":"500"}],"body-sm":["0.75rem",{"lineHeight":"1.25rem","letterSpacing":"0.01em","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 left-0 right-0 h-14 bg-surface-container-low/95 backdrop-blur-xl z-50 shadow-[0_1px_8px_rgba(0,0,0,0.04)] px-margin"><div class="h-14 w-full flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md flex-shrink-0"><div class="flex items-center gap-space-xs" dir="ltr"><span class="w-3 h-3 rounded-full bg-[#ff5f56] inline-block shadow-sm"></span><span class="w-3 h-3 rounded-full bg-[#ffbd2e] inline-block shadow-sm"></span><span class="w-3 h-3 rounded-full bg-[#27c93f] inline-block shadow-sm"></span></div><div class="flex items-center gap-space-sm pl-space-xs"><img alt="STTBan App Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDfvDdurA6DJabOAUpeDO5YzyNODNTxwe5b3mDS1CSKJiKx6gT714vlVjGfWwy3yZKsXbP6dL4V5bTuhrH5hix0PiKP0g6JwQTRVRWUnDA9abdV66k2sLegIZJZmE3qcFuyY_vwy0EZ8GtakfVv7-GDx1IgMaUzyswJi3nJC_rNEhrico3D41c70Y3vY9mRmei9ruBsxlv9Y-Lq4-BTpzn-g5URYOU5hUxYJj-JOWw-"/><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight font-bold">STTBan</span><span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-surface-container-high text-primary">v2.4 Offline</span></div></div><div class="hidden lg:flex items-center gap-space-sm"><div class="flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-surface-container text-tertiary font-label-sm text-label-sm"><span class="material-symbols-outlined text-[14px] text-tertiary">memory</span><span class="text-on-surface font-mono">Apple Silicon M-Series</span><span class="text-outline">|</span><span class="text-tertiary-fixed-dim">100% Offline</span><span class="text-outline">|</span><span class="text-on-surface-variant font-mono">TinyASR en-fa Ready</span></div><div class="flex items-center gap-space-xs px-space-sm py-1 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm"><span class="font-mono">⌘ Space</span></div></div><div class="flex items-center gap-space-md flex-shrink-0"><div class="hidden sm:flex items-center gap-space-xs px-space-sm py-1 rounded bg-surface-container text-on-surface-variant text-body-sm font-body-sm"><span class="material-symbols-outlined text-[16px] text-primary">mic</span><span>MacBook Built-in Mic</span></div><button class="p-space-xs rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center" type="button"><span class="material-symbols-outlined text-[18px]">tune</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="fixed right-0 top-14 bottom-0 w-64 bg-surface-container-low flex flex-col z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="p-space-sm"><div class="flex items-center justify-between px-space-sm py-space-xs"><span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">ماژول‌های سیستم</span><span class="material-symbols-outlined text-[16px] text-outline">keyboard_command_key</span></div></div><nav class="flex-1 px-space-sm space-y-1 overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-headline-sm"><a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg transition-colors bg-primary-container text-on-primary-container font-headline-sm" data-path="home" href="#"><span class="material-symbols-outlined text-[20px]">home</span><span>صفحه اصلی</span></a><a class="flex items-center justify-between px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="live-transcription" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[20px]">graphic_eq</span><span>تبدیل زنده</span></div><span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="transcript-editor" href="#"><span class="material-symbols-outlined text-[20px]">edit_note</span><span>ویرایشگر متن و صوت</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="file-transcription" href="#"><span class="material-symbols-outlined text-[20px]">audio_file</span><span>تبدیل فایل صوتی</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="batch-processing" href="#"><span class="material-symbols-outlined text-[20px]">folder_copy</span><span>پردازش دسته‌ای</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="history" href="#"><span class="material-symbols-outlined text-[20px]">history</span><span>تاریخچه ضبط‌ها</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="custom-dictionary" href="#"><span class="material-symbols-outlined text-[20px]">spellcheck</span><span>فرهنگ لغات</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="ai-models" href="#"><span class="material-symbols-outlined text-[20px]">neurology</span><span>مدل‌های هوش مصنوعی</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="hardware-and-benchmarks" href="#"><span class="material-symbols-outlined text-[20px]">speed</span><span>بنچمارک و سخت‌افزار</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="settings" href="#"><span class="material-symbols-outlined text-[20px]">settings</span><span>تنظیمات</span></a></nav><div class="p-space-sm bg-surface-container-lowest m-space-sm rounded-xl space-y-space-xs"><div class="flex items-center justify-between font-label-sm text-label-sm text-outline"><span class="flex items-center gap-1 font-mono">RAM: 420 MB</span><span class="flex items-center gap-1 font-mono">CPU: 1.8%</span></div><div class="flex items-center gap-space-xs pt-1 text-tertiary font-label-sm text-label-sm"><span class="material-symbols-outlined text-[15px]">verified_user</span><span class="truncate">Offline Shield Active - بدون ارسال به سرور</span></div></div></aside><div class="pr-64"><main class="relative pt-14 w-full bg-surface min-h-screen"><div class="flex flex-col w-full">
+<div class="p-space-lg lg:p-space-xl space-y-space-xl max-w-7xl mx-auto w-full">
+<!-- Welcome & Hero Header -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container-low p-space-lg lg:p-space-xl shadow-sm">
+<div class="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-primary-container/10 blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-20 right-1/3 w-64 h-64 rounded-full bg-tertiary-container/10 blur-3xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-space-lg">
+<div class="space-y-space-xs max-w-2xl">
+<div class="inline-flex items-center gap-space-xs px-space-sm py-0.5 rounded-full bg-surface-container-high text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span>موتور محلی آنلاین • آماده ضبط بدون تاخیر</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">خوش آمدید به STTBan</h1>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+            تبدیل آفلاین، امن و فوق سریع گفتار به متن بر روی دستگاه شما. تمامی پردازش‌ها منحصراً در رم و با استفاده از توان سخت‌افزاری محلی انجام می‌شود.
+          </p>
+</div>
+<div class="flex items-center gap-space-sm w-full md:w-auto">
+<button class="flex-1 md:flex-initial inline-flex items-center justify-center gap-space-sm px-space-lg py-2.5 rounded-lg bg-primary hover:bg-primary-fixed-dim text-on-primary font-headline-sm text-headline-sm transition-all shadow-md group" id="btn-quick-mic">
+<span class="material-symbols-outlined text-[20px] group-hover:scale-110 transition-transform">mic</span>
+<span>شروع ضبط فوری</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-on-primary/15 text-on-primary">⌘R</span>
+</button>
+<button class="inline-flex items-center justify-center p-2.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors" title="تنظیمات شورت‌کات‌ها">
+<span class="material-symbols-outlined text-[20px]">keyboard_command_key</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Real-time Telemetry & Hardware Status Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+<!-- Status: Active Model -->
+<div class="p-space-md rounded-xl bg-surface-container-low shadow-sm flex flex-col justify-between space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-outline">مدل بارگذاری‌شده</span>
+<span class="material-symbols-outlined text-primary text-[20px]">neurology</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface font-mono tracking-tight" dir="ltr">TinyASR v1.2 en-fa</div>
+<div class="font-body-sm text-body-sm text-tertiary flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>آماده در حافظه (240MB RAM)</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-high h-1 rounded-full overflow-hidden">
+<div class="bg-primary h-full rounded-full" style="width: 24%"></div>
+</div>
+</div>
+<!-- Status: Acceleration -->
+<div class="p-space-md rounded-xl bg-surface-container-low shadow-sm flex flex-col justify-between space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-outline">شتاب‌دهنده سخت‌افزاری</span>
+<span class="material-symbols-outlined text-tertiary text-[20px]">speed</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface font-mono" dir="ltr">Metal / Neural Engine</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 flex items-center justify-between">
+<span>فوق سریع</span>
+<span class="font-label-sm text-label-sm text-tertiary font-mono">RTF: 0.08x</span>
+</div>
+</div>
+<div class="flex items-center gap-1 text-[11px] font-mono text-outline">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span>16 Core NPU Active</span>
+</div>
+</div>
+<!-- Status: Privacy -->
+<div class="p-space-md rounded-xl bg-surface-container-low shadow-sm flex flex-col justify-between space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-outline">پروتکل حریم خصوصی</span>
+<span class="material-symbols-outlined text-tertiary text-[20px]">shield_locked</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">کاملاً محلی (100% آفلاین)</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">صفر بایت ارسال ابری یا تلمتری</p>
+</div>
+<div class="inline-flex items-center gap-1 text-tertiary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">wifi_off</span>
+<span>Zero Network Outbound</span>
+</div>
+</div>
+<!-- Status: Audio Input -->
+<div class="p-space-md rounded-xl bg-surface-container-low shadow-sm flex flex-col justify-between space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-outline">میکروفون فعال</span>
+<span class="material-symbols-outlined text-secondary text-[20px]">graphic_eq</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">MacBook Pro Array</div>
+<div class="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+<span>سطح ورودی: نرمال</span>
+<span class="font-mono text-tertiary text-label-sm">-18 dB</span>
+</div>
+</div>
+<!-- Live audio meter bars -->
+<div class="flex items-center gap-1 h-2 w-full pt-1" dir="ltr">
+<div class="h-2 flex-1 rounded bg-tertiary"></div>
+<div class="h-2 flex-1 rounded bg-tertiary"></div>
+<div class="h-2 flex-1 rounded bg-tertiary"></div>
+<div class="h-2 flex-1 rounded bg-tertiary"></div>
+<div class="h-2 flex-1 rounded bg-tertiary"></div>
+<div class="h-2 flex-1 rounded bg-surface-container-highest"></div>
+<div class="h-2 flex-1 rounded bg-surface-container-highest"></div>
+<div class="h-2 flex-1 rounded bg-surface-container-highest"></div>
+</div>
+</div>
+</div>
+<!-- Quick Action Bento Grid -->
+<div class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">عملیات سریع</h2>
+<span class="font-label-sm text-label-sm text-outline">فشردن کلیدهای میانبر در سراسر سیستم فعال است</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+<!-- Action 1: Live Record -->
+<button class="text-right p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-all group flex flex-col justify-between h-44 shadow-sm hover:shadow-md">
+<div class="flex items-center justify-between w-full">
+<div class="w-10 h-10 rounded-lg bg-secondary-container flex items-center justify-center text-on-secondary-container group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[22px]">mic</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono">⌘ R</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">شروع ضبط زنده</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">تولید بلادرنگ متن فارسی/انگلیسی با دقت بالا</p>
+</div>
+<span class="font-label-sm text-label-sm text-primary flex items-center gap-1 group-hover:translate-x-[-2px] transition-transform">
+<span>آغاز ضبط</span>
+<span class="material-symbols-outlined text-[14px]">arrow_back</span>
+</span>
+</button>
+<!-- Action 2: Import File -->
+<button class="text-right p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-all group flex flex-col justify-between h-44 shadow-sm hover:shadow-md">
+<div class="flex items-center justify-between w-full">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[22px]">upload_file</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono">⌘ O</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">ورود فایل صوتی/ویدیو</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">پشتیبانی از MP3, M4A, WAV, MP4 به همراه Drag & Drop</p>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span>انتخاب یا رهاسازی فایل</span>
+<span class="material-symbols-outlined text-[14px]">add</span>
+</span>
+</button>
+<!-- Action 3: Floating Dictation -->
+<button class="text-right p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-all group flex flex-col justify-between h-44 shadow-sm hover:shadow-md">
+<div class="flex items-center justify-between w-full">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-tertiary group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[22px]">speech_to_text</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono">⌥ Space</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">تایپ صوتی شناور</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">دیکته مستقیم در هر نرم‌افزار (VSCode, Notion, Word)</p>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span>فعال‌سازی پنجره شناور</span>
+<span class="material-symbols-outlined text-[14px]">open_in_new</span>
+</span>
+</button>
+<!-- Action 4: Batch Processing -->
+<button class="text-right p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-all group flex flex-col justify-between h-44 shadow-sm hover:shadow-md">
+<div class="flex items-center justify-between w-full">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[22px]">folder_copy</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-mono">⌘ B</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">پردازش دسته‌ای</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">تبدیل همزمان ۱۰ها فایل صوتی با خروجی SRT و VTT</p>
+</div>
+<span class="font-label-sm text-label-sm text-outline flex items-center gap-1">
+<span>صف پردازش</span>
+<span class="material-symbols-outlined text-[14px]">queue_music</span>
+</span>
+</button>
+</div>
+</div>
+<!-- Asymmetrical Layout: Floating Dictation Preview & Visualizer -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Docked System-wide Voice Typing Pill Widget Card -->
+<div class="lg:col-span-5 p-space-lg rounded-xl bg-surface-container-low shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary animate-ping"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">ویجت شناور Dictation</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant">نمای زنده دسکتاپ</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          این کپسول فشرده هنگام فشردن کلید میانبر، در بالای هر نرم‌افزاری ظاهر می‌شود و جملات شما را بلادرنگ تایپ می‌کند:
+        </p>
+<!-- Simulated Floating Pill UI on Screen -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest shadow-xl space-y-space-sm">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm font-mono text-secondary">00:04.82</span>
+</div>
+<!-- Waveform bars -->
+<div class="flex items-center gap-0.5 h-5 flex-1 justify-center px-space-sm" dir="ltr">
+<div class="w-1 bg-primary rounded-full h-2 animate-pulse"></div>
+<div class="w-1 bg-primary rounded-full h-4"></div>
+<div class="w-1 bg-primary rounded-full h-5"></div>
+<div class="w-1 bg-primary rounded-full h-3"></div>
+<div class="w-1 bg-secondary rounded-full h-5"></div>
+<div class="w-1 bg-primary rounded-full h-4"></div>
+<div class="w-1 bg-primary rounded-full h-2"></div>
+<div class="w-1 bg-primary rounded-full h-3"></div>
+<div class="w-1 bg-primary rounded-full h-5"></div>
+<div class="w-1 bg-secondary rounded-full h-4"></div>
+<div class="w-1 bg-primary rounded-full h-2"></div>
+</div>
+<div class="flex items-center gap-1">
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">content_copy</span>
+<span>کپی</span>
+</button>
+</div>
+</div>
+<div class="p-space-sm rounded bg-surface-container-low text-on-surface font-body-sm text-body-sm leading-relaxed">
+<span>در حال ثبت: </span>
+<span class="text-on-surface font-semibold">«معماری میکروسرویس‌ها بدون وابستگی به شبکه خارجی...»</span>
+<span class="inline-block w-1.5 h-3.5 bg-primary mr-1 animate-pulse"></span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-xs font-label-sm text-label-sm text-outline">
+<span>حالت خروجی: فوکوس خودکار رو متن فعال</span>
+<span class="font-mono">Global Hook: Active</span>
+</div>
+</div>
+<!-- Quick Metrics and Hardware Engine Benchmark Overview -->
+<div class="lg:col-span-7 p-space-lg rounded-xl bg-surface-container-low shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">troubleshoot</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">آمار عملکرد و سرعت استنتاج</span>
+</div>
+<span class="font-label-sm text-label-sm font-mono text-tertiary">Live Metal Shaders</span>
+</div>
+<div class="grid grid-cols-3 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container">
+<span class="font-label-sm text-label-sm text-outline">زمان پاسخ اولین کلمه</span>
+<div class="font-headline-md text-headline-md text-on-surface font-mono mt-1">42 ms</div>
+<span class="font-body-sm text-body-sm text-tertiary">سریع‌تر از ۹۵٪ رقبا</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container">
+<span class="font-label-sm text-label-sm text-outline">دقت واژگانی میانگین</span>
+<div class="font-headline-md text-headline-md text-on-surface font-mono mt-1">98.9%</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">تست شده با نویز محیطی</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container">
+<span class="font-label-sm text-label-sm text-outline">صرفه‌جویی باتری</span>
+<div class="font-headline-md text-headline-md text-on-surface font-mono mt-1">2.4W</div>
+<span class="font-body-sm text-body-sm text-tertiary">بهینه‌سازی ANE</span>
+</div>
+</div>
+<!-- Inline SVG Performance Sparkline & Distribution -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest space-y-space-xs">
+<div class="flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span>توزیع مصرف پردازش در زمان تبدیل (۳۰ ثانیه گذشته)</span>
+<span class="font-mono">ANE: 84% | Metal: 12% | CPU: 4%</span>
+</div>
+<div class="h-16 w-full flex items-end">
+<svg class="w-full h-full text-primary" fill="none" preserveaspectratio="none" viewbox="0 0 300 60">
+<path d="M0,50 Q20,48 40,40 T80,35 T120,45 T160,20 T200,25 T240,15 T280,30 T300,10 L300,60 L0,60 Z" fill="currentColor" fill-opacity="0.12"></path>
+<path d="M0,50 Q20,48 40,40 T80,35 T120,45 T160,20 T200,25 T240,15 T280,30 T300,10" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+</svg>
+</div>
+</div>
+</div>
+</div>
+<!-- Recent Transcripts Table Section -->
+<div class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-outline text-[20px]">history</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">آخرین تبدیل‌های صوتی</h2>
+</div>
+<a class="font-label-sm text-label-sm text-primary hover:underline flex items-center gap-1" href="#">
+<span>مشاهده همه در تاریخچه</span>
+<span class="material-symbols-outlined text-[14px]">arrow_back</span>
+</a>
+</div>
+<!-- Modern Minimalist macOS Table -->
+<div class="overflow-x-auto rounded-xl bg-surface-container-low shadow-sm">
+<table class="w-full text-right border-collapse">
+<thead>
+<tr class="bg-surface-container font-label-sm text-label-sm text-outline">
+<th class="py-space-sm px-space-md font-medium">عنوان و پیش‌نمایش</th>
+<th class="py-space-sm px-space-md font-medium">زبان / مدت</th>
+<th class="py-space-sm px-space-md font-medium">دقت تبدیل</th>
+<th class="py-space-sm px-space-md font-medium">زمان</th>
+<th class="py-space-sm px-space-md font-medium">برچسب</th>
+<th class="py-space-sm px-space-md font-medium text-left">عملیات</th>
+</tr>
+</thead>
+<tbody class="divide-y-0 font-body-sm text-body-sm">
+<!-- Row 1 -->
+<tr class="hover:bg-surface-container-high/60 transition-colors group">
+<td class="py-space-md px-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[18px]">mic_external_on</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface group-hover:text-primary transition-colors truncate">جلسه بررسی معماری سیستم</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate max-w-md">بررسی ساختار پایگاه‌داده و توزیع بار در کلاسترهای ابری و لبه شبکه...</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="text-on-surface">فارسی / انگلیسی</div>
+<div class="text-outline font-mono text-label-sm">14:22 دقیقه</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="flex items-center gap-1.5 text-tertiary font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>99.2%</span>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-on-surface-variant font-mono">۴ دقیقه پیش</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="px-space-xs py-0.5 rounded bg-surface-container text-primary font-label-sm text-label-sm">جلسه کاری</span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-left" dir="ltr">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="باز کردن در ویرایشگر">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="کپی متن">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="خروجی SRT / TXT">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-surface-container-high/60 transition-colors group">
+<td class="py-space-md px-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary flex-shrink-0">
+<span class="material-symbols-outlined text-[18px]">audio_file</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface group-hover:text-primary transition-colors truncate">مصاحبه فنی پادکست پایتون</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate max-w-md">گفتگو با مهندسان ارشد در خصوص مهاجرت به پایتون نسخه ۳.۱۲ و قابلیت‌های جدید...</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="text-on-surface">فارسی</div>
+<div class="text-outline font-mono text-label-sm">45:10 دقیقه</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="flex items-center gap-1.5 text-tertiary font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>97.8%</span>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-on-surface-variant font-mono">۲ ساعت پیش</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">پادکست</span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-left" dir="ltr">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="باز کردن در ویرایشگر">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="کپی متن">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="خروجی SRT / TXT">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-surface-container-high/60 transition-colors group">
+<td class="py-space-md px-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-tertiary flex-shrink-0">
+<span class="material-symbols-outlined text-[18px]">record_voice_over</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface group-hover:text-primary transition-colors truncate">Voice Note - ایده فیچرهای نسخه ۲</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate max-w-md">Key features: Instant speaker diarization, auto punctuation overhaul...</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="text-on-surface">English (US)</div>
+<div class="text-outline font-mono text-label-sm">01:45 دقیقه</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<div class="flex items-center gap-1.5 text-tertiary font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>99.6%</span>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-on-surface-variant font-mono">دیروز</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="px-space-xs py-0.5 rounded bg-surface-container text-tertiary font-label-sm text-label-sm">یادداشت صوتی</span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-left" dir="ltr">
+<div class="flex items-center justify-end gap-1">
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="باز کردن در ویرایشگر">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="کپی متن">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button class="p-1.5 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="خروجی SRT / TXT">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Quick Footer Bar: Diagnostics and Storage -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-space-sm p-space-md rounded-xl bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+<div class="flex items-center gap-space-md">
+<span class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-[15px]">lock</span>
+<span>رمزنگاری محلی فعال (AES-256)</span>
+</span>
+<span class="text-outline">|</span>
+<span class="font-mono text-outline">فضای مصرف‌شده تاریخچه: ۱۸.۴ مگابایت</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="text-outline">کلید فراخوانی سراسری:</span>
+<kbd class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface font-mono">⌘ Space</kbd>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple micro-interaction for quick mic trigger
+  document.getElementById('btn-quick-mic')?.addEventListener('click', function() {
+    this.classList.toggle('ring-2');
+    this.classList.toggle('ring-secondary');
+  });
+</script></main></div></body></html>

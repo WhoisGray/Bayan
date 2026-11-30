@@ -1,0 +1,1 @@
+2026-11-30: Implemented CPAL microphone capture with bounded queues and Rubato resampling; 2 unit tests passed. Implemented streamed Symphonia/Rubato file decoding; 3 unit tests passed and a real English file passed through decoder plus worker. No physical microphone or permission prompt test was performed.

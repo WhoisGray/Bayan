@@ -1,0 +1,50 @@
+name: macOS artifact
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          ref: e034289132667fa8e87dd8d474a4dc59d447b2dc
+          path: vendor/tinyasr
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
+      - run: npm run tauri -- build --bundles app
+      - name: Archive unsigned application and create checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle_dir=apps/desktop/src-tauri/target/release/bundle/macos
+          app=$(find "$bundle_dir" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "SttBan-macos-${{ matrix.arch }}-unsigned.zip"
+          shasum -a 256 "SttBan-macos-${{ matrix.arch }}-unsigned.zip" > "SttBan-macos-${{ matrix.arch }}-unsigned.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SttBan-macos-${{ matrix.arch }}-unsigned
+          path: |
+            SttBan-macos-${{ matrix.arch }}-unsigned.zip
+            SttBan-macos-${{ matrix.arch }}-unsigned.zip.sha256
+          if-no-files-found: error

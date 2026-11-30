@@ -1,0 +1,14 @@
+/* Persian fonts bundled with the application (SIL Open Font License; see assets/fonts/licenses).
+   Variable fonts (Vazirmatn, Estedad), Inter, JetBrains Mono and Noto Naskh Arabic come from
+   @fontsource packages imported in main.ts. Nothing is loaded from the network. */
+@font-face{font-family:'Sahel';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Sahel.woff2') format('woff2')}
+@font-face{font-family:'Sahel';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/Sahel-Bold.woff2') format('woff2')}
+@font-face{font-family:'Shabnam';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Shabnam.woff2') format('woff2')}
+@font-face{font-family:'Shabnam';font-style:normal;font-weight:500;font-display:swap;src:url('./assets/fonts/Shabnam-Medium.woff2') format('woff2')}
+@font-face{font-family:'Shabnam';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/Shabnam-Bold.woff2') format('woff2')}
+@font-face{font-family:'Samim';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Samim.woff2') format('woff2')}
+@font-face{font-family:'Samim';font-style:normal;font-weight:500;font-display:swap;src:url('./assets/fonts/Samim-Medium.woff2') format('woff2')}
+@font-face{font-family:'Samim';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/Samim-Bold.woff2') format('woff2')}
+@font-face{font-family:'Parastoo';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Parastoo.woff2') format('woff2')}
+@font-face{font-family:'Parastoo';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/Parastoo-Bold.woff2') format('woff2')}
+@font-face{font-family:'Gandom';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Gandom.woff2') format('woff2')}

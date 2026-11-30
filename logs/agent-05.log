@@ -1,0 +1,1 @@
+2026-11-30: Created Tauri 2 shell with minimal runtime information command and restrictive capability configuration. Apple Silicon cargo check and debug build passed. No native audio, model management or inference commands are connected; no packaged app or runtime security review is complete.
