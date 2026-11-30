@@ -10,7 +10,7 @@ export type CardWord = { id: string; text: string; startMs: number; endMs: numbe
 const props = defineProps<{ text: string; words?: CardWord[]; startMs?: number; endMs?: number; partial?: boolean; showTime?: boolean; index?: number }>()
 // Each segment is checked on its own, so a bilingual transcript can mix directions and fonts.
 const profile = computed(() => analyzeText(props.text, settings.locale === 'fa' ? 'rtl' : 'ltr'))
-const seekable = computed(() => !!audio.url && !!props.words?.length)
+const seekable = computed(() => !!audio.seconds && !!props.words?.length)
 const current = computed(() => props.startMs !== undefined && props.endMs !== undefined && isPlayingAt(props.startMs, props.endMs))
 </script>
 

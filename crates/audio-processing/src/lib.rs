@@ -29,11 +29,19 @@ pub struct Capture {
 /// The OS input device is opened only when this function is called.
 impl Capture {
     pub fn start(device_name: Option<&str>) -> Result<Self, String> {
-        let name = device_name.map(str::to_owned);
+        Self::open(device_name.map(str::to_owned), false)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn system_output() -> Result<Self, String> {
+        Self::open(None, true)
+    }
+
+    fn open(name: Option<String>, loopback: bool) -> Result<Self, String> {
         let (output, events) = mpsc::sync_channel(32);
         let (stop, stopped) = mpsc::channel();
         let (ready, started) = mpsc::sync_channel(1);
-        let thread = thread::spawn(move || capture_thread(name, output, stopped, ready));
+        let thread = thread::spawn(move || capture_thread(name, loopback, output, stopped, ready));
         match started.recv() {
             Ok(Ok(())) => Ok(Self {
                 events,
@@ -81,11 +89,12 @@ pub fn input_devices() -> Result<Vec<String>, String> {
 
 fn capture_thread(
     name: Option<String>,
+    loopback: bool,
     output: SyncSender<CaptureEvent>,
     stopped: Receiver<()>,
     ready: SyncSender<Result<(), String>>,
 ) -> Result<(), String> {
-    let result = setup(name, &output);
+    let result = setup(name, loopback);
     let (stream, raw, failed, rate) = match result {
         Ok(value) => value,
         Err(error) => {
@@ -140,7 +149,7 @@ fn capture_thread(
 }
 
 type Setup = (cpal::Stream, Receiver<Vec<f32>>, Arc<AtomicBool>, usize);
-fn setup(name: Option<String>, _output: &SyncSender<CaptureEvent>) -> Result<Setup, String> {
+fn setup(name: Option<String>, loopback: bool) -> Result<Setup, String> {
     let host = cpal::default_host();
     let device = match name {
         Some(name) => host
@@ -148,12 +157,12 @@ fn setup(name: Option<String>, _output: &SyncSender<CaptureEvent>) -> Result<Set
             .map_err(|e| e.to_string())?
             .find(|d| d.name().ok().as_deref() == Some(name.as_str()))
             .ok_or_else(|| "microphone not found".to_owned())?,
+        None if loopback => host.default_output_device().ok_or("No system output device is available")?,
         None => host
             .default_input_device()
             .ok_or_else(|| "no default microphone is available".to_owned())?,
     };
-    let config = device
-        .default_input_config()
+    let config = if loopback { device.default_output_config() } else { device.default_input_config() }
         .map_err(|e| format!("microphone configuration failed: {e}"))?;
     let rate = config.sample_rate().0 as usize;
     let channels = config.channels() as usize;

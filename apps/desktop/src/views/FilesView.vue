@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { FileUp, Loader } from 'lucide-vue-next'
+import { FileUp } from 'lucide-vue-next'
 import { t, statusMessage, stateLabel } from '../i18n'
-import { action, active, currentLanguage, ffmpeg, isDesktop, language, status } from '../store'
+import { action, active, source, fileName, currentLanguage, ffmpeg, isDesktop, language, status } from '../store'
 import TranscriptPanel from '../components/TranscriptPanel.vue'
 
 const native = ['WAV', 'MP3', 'AAC', 'M4A', 'MP4', 'MOV', 'FLAC', 'OGG', 'MKV', 'WEBM', 'CAF', 'AIFF']
@@ -17,11 +17,14 @@ const converted = ['OPUS', 'WMA', 'AMR', 'AC3', 'DTS', 'APE', 'AVI', 'FLV', '3GP
         <h2 id="file-title">{{ t('files_title') }}</h2>
         <span class="chip" :class="{ bad: status.state === 'error' }"><span class="dot"></span>{{ stateLabel(status.state) }}</span>
       </div>
-      <div class="dropzone">
-        <div class="empty-icon"><Loader v-if="active" :size="26" class="spin" /><FileUp v-else :size="26" :stroke-width="1.5" /></div>
-        <h3>{{ active ? t('files_working') : t('files_drop_title') }}</h3>
+      <div v-if="active && source === 'file' && fileName && status.code !== 'choose_file'" class="file-in-progress">
+        <div><FileUp :size="17" /><strong dir="auto">{{ fileName }}</strong></div>
+        <button class="ghost outlined" @click="action('stop_recording')">{{ t('cancel') }}</button>
+      </div>
+      <div v-else class="dropzone">
+        <div class="empty-icon"><FileUp :size="26" :stroke-width="1.5" /></div>
+        <h3>{{ t('files_drop_title') }}</h3>
         <p>{{ t('files_drop_note') }}</p>
-        <div v-if="active" class="progress" role="progressbar" :aria-label="t('files_working')"><span></span></div>
         <div class="controls center">
           <div class="field">
             <label for="file-language">{{ t('lang_label') }}</label>

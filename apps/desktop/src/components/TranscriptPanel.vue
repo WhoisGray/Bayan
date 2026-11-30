@@ -37,9 +37,9 @@ async function copyText() {
         <button type="button" class="ghost" :disabled="!hasTranscript || active" @click="clearTranscript"><Trash2 :size="15" />{{ t('clear') }}</button>
       </div>
     </div>
-    <div v-if="audio.url && hasTranscript" class="player-bar">
+    <div v-if="audio.seconds" class="player-bar">
       <AudioPlayer />
-      <p class="hint">{{ t('player_word_hint') }}</p>
+      <p v-if="hasTranscript" class="hint">{{ t('player_word_hint') }}</p>
     </div>
     <div v-if="!hasTranscript" class="empty">
       <div class="empty-icon"><AudioLines :size="28" :stroke-width="1.5" /></div>

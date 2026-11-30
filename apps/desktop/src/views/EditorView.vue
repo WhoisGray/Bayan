@@ -69,7 +69,7 @@ async function copyText() {
           <button type="button" class="ghost" :disabled="!editedCount" @click="reset"><Undo2 :size="15" />{{ t('editor_reset') }}</button>
         </div>
       </div>
-      <div v-if="audio.url" class="player-bar"><AudioPlayer /></div>
+      <div v-if="audio.seconds" class="player-bar"><AudioPlayer /></div>
       <div class="stats">
         <div><span>{{ t('stat_segments') }}</span><strong>{{ formatNumber(transcript.segments.length) }}</strong></div>
         <div><span>{{ t('stat_words') }}</span><strong>{{ formatNumber(wordCount) }}</strong></div>
@@ -84,7 +84,7 @@ async function copyText() {
             <template v-for="(word, i) in row.segment.words" :key="word.id">
               <span v-if="i && !word.join">{{ ' ' }}</span>
               <input v-if="editing === word.id" :ref="el => { if (el) input = el as HTMLInputElement }" v-model="draft" class="word-input" :style="{ width: Math.max(4, draft.length + 2) + 'ch' }" :aria-label="word.text" :title="t('editor_edit_hint')" @keydown.enter.prevent="commit(word.id, word.text)" @keydown.esc.prevent="cancel" @blur="commit(word.id, word.text)">
-              <button v-else type="button" class="word" :class="{ edited: word.editedText !== undefined, now: isPlayingAt(word.startMs, word.endMs) }" :title="word.editedText !== undefined ? t('editor_needs_review') : audio.url ? t('editor_word_hint') : undefined" @click="audio.url ? seek(word.startMs / 1000, true) : begin(word.id, wordText(word, 'edited'))" @dblclick="begin(word.id, wordText(word, 'edited'))" @keydown.enter.prevent="begin(word.id, wordText(word, 'edited'))"><bdi>{{ settings.textVersion === 'normalized' ? normalizePersian(wordText(word, 'edited')) : wordText(word, settings.textVersion) }}</bdi><Check v-if="word.editedText !== undefined" :size="11" class="mark" /></button>
+              <button v-else type="button" class="word" :class="{ edited: word.editedText !== undefined, now: isPlayingAt(word.startMs, word.endMs) }" :title="word.editedText !== undefined ? t('editor_needs_review') : audio.seconds ? t('editor_word_hint') : undefined" @click="audio.seconds ? seek(word.startMs / 1000, true) : begin(word.id, wordText(word, 'edited'))" @dblclick="begin(word.id, wordText(word, 'edited'))" @keydown.enter.prevent="begin(word.id, wordText(word, 'edited'))"><bdi>{{ settings.textVersion === 'normalized' ? normalizePersian(wordText(word, 'edited')) : wordText(word, settings.textVersion) }}</bdi><Check v-if="word.editedText !== undefined" :size="11" class="mark" /></button>
             </template>
           </p>
         </article>

@@ -1,0 +1,107 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: macos-arm64
+            bundle: app
+          - runner: macos-15-intel
+            platform: macos-x64
+            bundle: app
+          - runner: windows-2022
+            platform: windows-x64
+            bundle: nsis
+          - runner: ubuntu-24.04
+            platform: linux-amd64
+            bundle: deb
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
+      - run: npm run tauri -- build --bundles ${{ matrix.bundle }}
+      - name: Collect package and checksum
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          root=apps/desktop/src-tauri/target/release/bundle
+          mkdir -p packages-out
+          case "$RUNNER_OS" in
+            macOS)
+              name="SttBan-$PLATFORM-unsigned.zip"
+              test -s "$root/macos/SttBan.app/Contents/Resources/icon.icns"
+              ditto -c -k --sequesterRsrc --keepParent "$root/macos/SttBan.app" "packages-out/$name"
+              ;;
+            Windows)
+              name="SttBan-$PLATFORM-setup.exe"
+              cp "$root"/nsis/*.exe "packages-out/$name"
+              ;;
+            Linux)
+              name="SttBan-$PLATFORM.deb"
+              cp "$root"/deb/*.deb "packages-out/$name"
+              dpkg-deb --info "packages-out/$name"
+              ;;
+          esac
+          cd packages-out
+          test -s "$name"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            shasum -a 256 "$name" > "$name.sha256"
+          else
+            sha256sum "$name" > "$name.sha256"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SttBan-${{ matrix.platform }}
+          path: packages-out/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SttBan-*
+          path: packages-out
+          merge-multiple: true
+      - name: Verify release set
+        working-directory: packages-out
+        run: |
+          for name in SttBan-macos-arm64-unsigned.zip SttBan-macos-x64-unsigned.zip SttBan-windows-x64-setup.exe SttBan-linux-amd64.deb; do
+            sha256sum --check "$name.sha256"
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: SttBan ${{ github.ref_name }}
+          files: packages-out/*
+          fail_on_unmatched_files: true
+          body: |
+            macOS (Apple Silicon and Intel), Windows x64 (NSIS installer), and Debian/Ubuntu amd64 packages. SHA-256 checksums are included. The macOS and Windows builds are not signed with a developer certificate.

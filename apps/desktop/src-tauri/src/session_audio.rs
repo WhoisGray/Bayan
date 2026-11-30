@@ -10,12 +10,12 @@ const MAX_PEAKS: usize = 4096;
 pub struct SessionAudio {
     samples: Vec<i16>,
     truncated: bool,
+    peak_bins: Vec<u16>,
 }
 
 impl SessionAudio {
     pub fn clear(&mut self) {
-        self.samples = Vec::new();
-        self.truncated = false;
+        *self = Self::default();
     }
 
     pub fn push(&mut self, samples: &[f32]) {
@@ -23,10 +23,20 @@ impl SessionAudio {
         if samples.len() > room {
             self.truncated = true;
         }
-        self.samples.extend(samples[..samples.len().min(room)].iter().map(|s| {
-            let s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
-            (s * i16::MAX as f32).round() as i16
-        }));
+        for &sample in &samples[..samples.len().min(room)] {
+            let value = if sample.is_finite() {
+                sample.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            let pcm = (value * i16::MAX as f32).round() as i16;
+            if self.samples.len() % 256 == 0 {
+                self.peak_bins.push(0);
+            }
+            let peak = self.peak_bins.last_mut().unwrap();
+            *peak = (*peak).max(pcm.unsigned_abs());
+            self.samples.push(pcm);
+        }
     }
 
     pub fn seconds(&self) -> f64 {
@@ -37,30 +47,14 @@ impl SessionAudio {
         self.truncated
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.samples.is_empty()
-    }
-
-    /// A complete 16-bit PCM WAV file.
-    pub fn wav(&self) -> Vec<u8> {
-        let data_len = (self.samples.len() * 2) as u32;
-        let mut out = Vec::with_capacity(44 + data_len as usize);
-        out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data_len).to_le_bytes());
-        out.extend_from_slice(b"WAVEfmt ");
-        out.extend_from_slice(&16_u32.to_le_bytes());
-        out.extend_from_slice(&1_u16.to_le_bytes());
-        out.extend_from_slice(&1_u16.to_le_bytes());
-        out.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-        out.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
-        out.extend_from_slice(&2_u16.to_le_bytes());
-        out.extend_from_slice(&16_u16.to_le_bytes());
-        out.extend_from_slice(b"data");
-        out.extend_from_slice(&data_len.to_le_bytes());
-        for sample in &self.samples {
-            out.extend_from_slice(&sample.to_le_bytes());
-        }
-        out
+    /// Four seconds at most per IPC read, including while decoding.
+    pub fn pcm(&self, start: usize) -> Vec<u8> {
+        let start = start.min(self.samples.len());
+        let end = (start + 4 * SAMPLE_RATE as usize).min(self.samples.len());
+        self.samples[start..end]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect()
     }
 
     /// Peak absolute level (0..1) of `count` equal slices of the recording.
@@ -69,12 +63,17 @@ impl SessionAudio {
         if self.samples.is_empty() {
             return Vec::new();
         }
-        let len = self.samples.len();
+        let len = self.peak_bins.len();
+        let count = count.min(len);
         (0..count)
             .map(|i| {
                 let start = i * len / count;
                 let end = ((i + 1) * len / count).max(start + 1).min(len);
-                let peak = self.samples[start..end].iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+                let peak = self.peak_bins[start..end]
+                    .iter()
+                    .copied()
+                    .max()
+                    .unwrap_or(0);
                 peak as f32 / i16::MAX as f32
             })
             .collect()
@@ -86,23 +85,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wav_header_and_length_match_samples() {
+    fn pcm_range_matches_samples() {
         let mut audio = SessionAudio::default();
         audio.push(&[0.0, 0.5, -1.0, 2.0, f32::NAN]);
-        let wav = audio.wav();
-        assert_eq!(&wav[..4], b"RIFF");
-        assert_eq!(&wav[8..16], b"WAVEfmt ");
-        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
-        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 10);
-        let samples: Vec<i16> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-        assert_eq!(samples, vec![0, 16_384, -32_767, 32_767, 0]);
+        let samples: Vec<i16> = audio
+            .pcm(1)
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        assert!(audio.pcm(usize::MAX).is_empty());
+        assert_eq!(samples, vec![16_384, -32_767, 32_767, 0]);
+    }
+
+    #[test]
+    fn playback_can_continue_across_decoder_appends() {
+        let mut audio = SessionAudio::default();
+        audio.push(&vec![0.25; 48_000]);
+        let first = audio.pcm(0);
+        audio.push(&vec![0.5; 80_000]);
+        assert_eq!(first.len(), 48_000 * 2);
+        let next = audio.pcm(first.len() / 2);
+        assert_eq!(next.len(), 64_000 * 2);
+        assert_eq!(i16::from_le_bytes([next[0], next[1]]), 16_384);
+        assert_eq!(audio.pcm(112_000).len(), 16_000 * 2);
     }
 
     #[test]
     fn peaks_follow_the_timeline() {
         let mut audio = SessionAudio::default();
         let mut input = vec![0.0; 16_000];
-        input[12_000] = 0.8;
+        input[13_000] = 0.8;
         audio.push(&input);
         let peaks = audio.peaks(4);
         assert_eq!(peaks.len(), 4);
@@ -117,6 +129,6 @@ mod tests {
         let mut audio = SessionAudio::default();
         audio.push(&[0.1; 10]);
         audio.clear();
-        assert!(audio.is_empty() && !audio.truncated());
+        assert!(audio.seconds() == 0.0 && !audio.truncated());
     }
 }

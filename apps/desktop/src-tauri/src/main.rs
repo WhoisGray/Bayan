@@ -6,7 +6,10 @@ use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, thread, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod captions;
+mod system_audio;
 mod session_audio;
+use captions::translate_caption;
 use session_audio::SessionAudio;
 
 type Audio = Arc<Mutex<SessionAudio>>;
@@ -108,8 +111,7 @@ fn start_worker(app: &AppHandle, language: &str) -> Result<Worker, String> {
     if !matches!(response(&worker)?, Response::Started) { return Err("Could not start recognition".into()); }
     Ok(worker)
 }
-fn push(worker: &Worker, app: &AppHandle, audio: &Audio, samples: Vec<f32>) -> Result<(), String> {
-    if let Ok(mut audio) = audio.lock() { audio.push(&samples); }
+fn push(worker: &Worker, app: &AppHandle, samples: Vec<f32>) -> Result<(), String> {
     worker.commands.send(Command::Push(samples)).map_err(|e| e.to_string())?;
     match response(worker)? { Response::Events(events) => { emit_events(app, events); Ok(()) }, _ => Err("Unexpected recognition response".into()) }
 }
@@ -126,101 +128,173 @@ fn begin(state: &Controller, language: &str) -> Result<Arc<AtomicBool>, String> 
     if active.is_some() { return Err("A transcription is already active".into()); }
     let stop = Arc::new(AtomicBool::new(false)); *active = Some(stop.clone()); Ok(stop)
 }
-fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, stop: Arc<AtomicBool>, language: String, file: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum Source { File, Microphone, System }
+
+fn audio_progress(audio: &SessionAudio, growing: bool) -> Value {
+    json!({
+        "seconds":audio.seconds(), "truncated":audio.truncated(),
+        "peaks":audio.peaks(1200), "growing":growing && !audio.truncated()
+    })
+}
+
+fn transcribe_path(app: &AppHandle, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool) -> Result<(), String> {
+    // Start the decoder before model loading. Bounded read-ahead makes the first audio immediately playable.
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(256);
+    let converted = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let converted = &converted;
+        let decoder = scope.spawn(move || {
+            let mut last_update = None;
+            sttban_file_audio::decode_auto(path, |backend| {
+                converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
+            }, |samples| {
+                if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
+                let progress = {
+                    let mut audio = audio.lock().map_err(|_| "Audio unavailable")?;
+                    audio.push(samples);
+                    if last_update.is_none_or(|last: std::time::Instant| last.elapsed() >= Duration::from_millis(350)) {
+                        last_update = Some(std::time::Instant::now());
+                        Some(audio_progress(&audio, true))
+                    } else { None }
+                };
+                if let Some(progress) = progress { let _ = app.emit_to("main", "asr-audio", progress); }
+                sender.send(samples.to_vec()).map_err(|_| "Transcription cancelled".into())
+            })
+        });
+        let recognition: Result<Worker, String> = (|| {
+            let worker = start_worker(app, language)?;
+            let mut reported = None;
+            for samples in &receiver {
+                if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
+                let ffmpeg = converted.load(Ordering::Relaxed);
+                if reported != Some(ffmpeg) {
+                    let code = if ffmpeg { "transcribing_ffmpeg" } else { "transcribing_file" };
+                    status(app, "processing", code, "Transcribing file");
+                    reported = Some(ffmpeg);
+                }
+                push(&worker, app, samples)?;
+            }
+            Ok(worker)
+        })();
+        drop(receiver);
+        let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly")?;
+        let worker = recognition?;
+        decoded?;
+        status(app, "processing", "finalizing", "Finalizing transcript");
+        finish(worker, app)
+    })
+}
+
+fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, stop: Arc<AtomicBool>, language: String, source: Source) {
     thread::spawn(move || {
+        let mut began = false;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
-            let path = if file {
+            let path = if source == Source::File {
                 status(&app, "loading", "choose_file", "Choose an audio or video file");
                 match rfd::FileDialog::new().add_filter("Audio and video", FILE_EXTENSIONS).pick_file() {
                     Some(path) => Some(path), None => return Ok(())
                 }
             } else { None };
             if stop.load(Ordering::Relaxed) { return Ok(()); }
-            if let Ok(mut audio) = audio.lock() { audio.clear(); }
-            let _ = app.emit("asr-audio", json!({"seconds":0.0,"truncated":false}));
+            began = true;
+            audio.lock().map_err(|_| "Audio unavailable")?.clear();
+            let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy());
+            let kind = match source { Source::File => "file", Source::System => "system", Source::Microphone => "live" };
+            let _ = app.emit_to("main", "asr-start", json!({"kind":kind, "name":name}));
             status(&app, "loading", "loading_model", "Loading the speech model");
+            if let Some(path) = path { return transcribe_path(&app, &path, &language, &audio, &stop); }
             let worker = start_worker(&app, &language)?;
-            if let Some(path) = path {
-                status(&app, "processing", "transcribing_file", "Transcribing file");
-                // Decoding (or ffmpeg conversion) runs on its own thread and streams into a
-                // small bounded queue, so it overlaps with recognition and applies backpressure.
-                let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(16);
-                let decoder = {
-                    let (app, stop) = (app.clone(), stop.clone());
-                    thread::spawn(move || sttban_file_audio::decode_auto(&path,
-                        |backend| if backend == sttban_file_audio::Backend::Ffmpeg {
-                            status(&app, "processing", "transcribing_ffmpeg", "Converting with ffmpeg and transcribing");
-                        },
-                        |samples| {
-                            if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
-                            sender.send(samples.to_vec()).map_err(|_| "Transcription cancelled".to_string())
-                        }))
-                };
-                let mut failure = None;
-                for samples in receiver.iter() {
-                    if stop.load(Ordering::Relaxed) { failure = Some("Transcription cancelled".to_string()); break; }
-                    if let Err(e) = push(&worker, &app, &audio, samples) { failure = Some(e); break; }
-                }
-                drop(receiver);
-                let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly".to_string())?;
-                if let Some(e) = failure { return Err(e); }
-                decoded?;
-            } else {
-                status(&app, "loading", "starting_microphone", "Starting microphone");
-                let capture = audio_processing::Capture::start(None)?;
-                status(&app, "recording", "recording", "Recording");
-                while !stop.load(Ordering::Relaxed) {
-                    match capture.events.recv_timeout(Duration::from_millis(100)) {
-                        Ok(audio_processing::CaptureEvent::Samples(samples)) => push(&worker, &app, &audio, samples)?,
-                        Ok(audio_processing::CaptureEvent::Error(e)) => return Err(e),
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
-                        Err(_) => return Err("Microphone capture ended unexpectedly".into()),
-                    }
-                }
-                capture.request_stop();
-                while let Ok(event) = capture.events.recv() {
-                    match event {
-                        audio_processing::CaptureEvent::Samples(samples) => push(&worker, &app, &audio, samples)?,
-                        audio_processing::CaptureEvent::Error(e) => return Err(e),
-                    }
-                }
-                capture.join()?;
+            if stop.load(Ordering::Relaxed) { return finish(worker, &app); }
+            let consume = |samples: Vec<f32>| {
+                if source == Source::Microphone { audio.lock().map_err(|_| "Audio unavailable")?.push(&samples); }
+                push(&worker, &app, samples)
+            };
+            #[cfg(any(target_os="macos", target_os="linux"))]
+            if source == Source::System {
+                status(&app, "loading", "starting_system", "Opening system output");
+                let mut first = true;
+                system_audio::capture(&stop, |samples| {
+                    if first { status(&app, "recording", "system_audio", "Listening to system audio"); first = false; }
+                    consume(samples)
+                })?;
+                return finish(worker, &app);
             }
+            status(&app, "loading", if source == Source::System { "starting_system" } else { "starting_microphone" }, "Opening audio capture");
+            #[cfg(target_os="windows")]
+            let capture = if source == Source::System { audio_processing::Capture::system_output()? } else { audio_processing::Capture::start(None)? };
+            #[cfg(not(target_os="windows"))]
+            let capture = audio_processing::Capture::start(None)?;
+            status(&app, "recording", if source == Source::System { "system_audio" } else { "recording" }, "Recording");
+            while !stop.load(Ordering::Relaxed) {
+                match capture.events.recv_timeout(Duration::from_millis(100)) {
+                    Ok(audio_processing::CaptureEvent::Samples(samples)) => consume(samples)?,
+                    Ok(audio_processing::CaptureEvent::Error(e)) => return Err(e),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
+                    Err(_) => return Err("Audio capture ended unexpectedly".into()),
+                }
+            }
+            capture.request_stop();
+            for event in &capture.events {
+                match event {
+                    audio_processing::CaptureEvent::Samples(samples) => consume(samples)?,
+                    audio_processing::CaptureEvent::Error(e) => return Err(e),
+                }
+            }
+            capture.join()?;
             status(&app, "processing", "finalizing", "Finalizing transcript");
             finish(worker, &app)
         }));
-        if let Ok(mut guard) = active.lock() { *guard = None; }
-        if let Ok(audio) = audio.lock() {
-            if !audio.is_empty() { let _ = app.emit("asr-audio", json!({"seconds":audio.seconds(),"truncated":audio.truncated()})); }
+        if began && source != Source::System {
+            let progress = audio.lock().ok().map(|audio| audio_progress(&audio, false));
+            if let Some(progress) = progress { let _ = app.emit_to("main", "asr-audio", progress); }
         }
+        if source == Source::System {
+            if let Some(widget) = app.get_webview_window("captions") { let _ = widget.destroy(); }
+        }
+        *active.lock().unwrap() = None;
         match result {
             Ok(Ok(())) => status(&app, "idle", "done", "Ready"),
             Ok(Err(e)) if e == "Transcription cancelled" => status(&app, "idle", "cancelled", "Cancelled"),
             Ok(Err(e)) => status(&app, "error", "error", &e),
             Err(_) => status(&app, "error", "stopped_unexpectedly", "Recognition stopped unexpectedly"),
         }
+
     });
 }
 #[tauri::command]
 fn start_recording(app: AppHandle, state: State<'_, Controller>, language: String) -> Result<(), String> {
-    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, false); Ok(())
+    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, Source::Microphone); Ok(())
+}
+#[tauri::command]
+async fn start_system(app: AppHandle, state: State<'_, Controller>, language: String) -> Result<(), String> {
+    let stop = begin(&state, &language)?;
+    let mut builder = tauri::WebviewWindowBuilder::new(&app, "captions", tauri::WebviewUrl::App("index.html".into()))
+        .title("SttBan · Live captions").inner_size(500., 150.).min_inner_size(320., 100.)
+        .always_on_top(true).visible_on_all_workspaces(true).resizable(true).focused(false);
+    if let Some(monitor) = app.get_webview_window("main").and_then(|w| w.current_monitor().ok().flatten()) {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let x = (area.position.x as f64 + (area.size.width as f64 - 500. * scale).max(0.) / 2.) / scale;
+        let y = (area.position.y as f64 + (area.size.height as f64 - 218. * scale).max(0.)) / scale;
+        builder = builder.position(x, y);
+    }
+    let widget = match builder.build() {
+        Ok(widget) => widget,
+        Err(e) => { *state.active.lock().unwrap() = None; return Err(e.to_string()); }
+    };
+    let cancel = stop.clone();
+    widget.on_window_event(move |e| if matches!(e, tauri::WindowEvent::Destroyed) { cancel.store(true, Ordering::Relaxed); });
+    launch(app, state.active.clone(), state.audio.clone(), stop, language, Source::System);
+    Ok(())
 }
 #[tauri::command]
 fn transcribe_file(app: AppHandle, state: State<'_, Controller>, language: String) -> Result<(), String> {
-    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, true); Ok(())
+    let stop = begin(&state, &language)?; launch(app, state.active.clone(), state.audio.clone(), stop, language, Source::File); Ok(())
 }
-/// The audio of the last session as a WAV file, for playback in the webview.
 #[tauri::command]
-fn session_audio(state: State<'_, Controller>) -> Result<tauri::ipc::Response, String> {
-    if state.active.lock().map_err(|_| "Controller unavailable")?.is_some() { return Err("A transcription is still running".into()); }
-    let audio = state.audio.lock().map_err(|_| "Audio unavailable")?;
-    if audio.is_empty() { return Err("No audio recorded".into()); }
-    Ok(tauri::ipc::Response::new(audio.wav()))
-}
-/// Peak levels for drawing the waveform of the last session.
-#[tauri::command]
-fn session_peaks(state: State<'_, Controller>, count: usize) -> Result<Vec<f32>, String> {
-    Ok(state.audio.lock().map_err(|_| "Audio unavailable")?.peaks(count))
+fn session_audio(state: State<'_, Controller>, start: usize) -> Result<tauri::ipc::Response, String> {
+    Ok(tauri::ipc::Response::new(state.audio.lock().map_err(|_| "Audio unavailable")?.pcm(start)))
 }
 #[tauri::command]
 fn stop_recording(state: State<'_, Controller>) -> Result<(), String> {
@@ -228,7 +302,17 @@ fn stop_recording(state: State<'_, Controller>) -> Result<(), String> {
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--capture-system-audio")) {
+        extern "C" { fn sttban_capture_output() -> i32; }
+        std::process::exit(unsafe { sttban_capture_output() });
+    }
     tauri::Builder::default().manage(Controller::default())
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, session_peaks, start_recording, stop_recording, transcribe_file])
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, start_system, translate_caption, start_recording, stop_recording, transcribe_file])
         .run(tauri::generate_context!()).expect("failed to start SttBan");
 }

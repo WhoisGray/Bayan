@@ -9,6 +9,9 @@ import '@fontsource/noto-naskh-arabic/arabic-700.css'
 import '@fontsource/noto-naskh-arabic/latin-400.css'
 import './fonts.css'
 import App from './App.vue'
+import CaptionWidget from './views/CaptionWidget.vue'
+import { isTauri } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import './style.css'
 
-createApp(App).mount('#app')
+createApp(isTauri() && getCurrentWindow().label === 'captions' ? CaptionWidget : App).mount('#app')

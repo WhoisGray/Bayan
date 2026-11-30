@@ -220,3 +220,22 @@ button.card.action:hover { border-color: var(--primary-container); background: v
   .panel-head, .controls { padding-inline: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+.caption-panel > .hint { padding: 0 18px 12px; }
+.caption-panel .panel-head h2, .caption-label, .widget-tools { display: flex; gap: 8px; align-items: center; }
+.caption-panel .panel-head h2 svg, .caption-label svg { color: var(--primary); }
+.caption-widget { height: 100vh; display: flex; flex-direction: column; background: var(--surface-low); }
+.caption-widget header { display: flex; align-items: center; justify-content: space-between; padding: 3px 9px 3px 14px; border-bottom: 1px solid var(--outline-variant); }
+.caption-label { color: var(--on-surface-variant); font-size: 12px; }
+.widget-tools { gap: 2px; }
+.widget-tools button { display: grid; place-items: center; width: 30px; height: 28px; background: transparent; border: 0; border-radius: 4px; }
+.widget-tools button:hover { background: var(--surface-highest); }
+.caption-body { overflow: auto; padding: 8px 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.caption-body p { text-align: start; white-space: pre-wrap; }
+.caption-body .secondary, .caption-body small, .caption-placeholder { color: var(--on-surface-variant); font-size: .8em; }
+.translation-error { font-size: 13px; color: var(--warn); }
+.translation-error button { border: 0; background: transparent; text-decoration: underline; }
+
+.file-in-progress, .file-in-progress > div { display: flex; align-items: center; gap: 10px; }
+.file-in-progress { justify-content: space-between; padding: 8px 18px; }
+.file-in-progress strong { overflow-wrap: anywhere; }

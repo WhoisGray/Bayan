@@ -1,7 +1,8 @@
 import { computed, reactive, ref, watch } from 'vue'
+import { PcmPlayer } from './pcm-player'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { buildTranscript, editWord, type TextVersion, type Transcript } from '../../../packages/transcript-utils/index.ts'
+import { emitTo, listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { buildTranscript, editWord, segmentPlainText, type TextVersion, type Transcript } from '../../../packages/transcript-utils/index.ts'
 
 export type Word = { text: string; start: number; end: number; join: boolean }
 type AsrEvent =
@@ -75,7 +76,8 @@ export const currentLanguage = ref('')
 /** Committed segments: one array of words per commit event from the engine. */
 export const committed = ref<Word[][]>([])
 export const partial = ref<Word[]>([])
-export const source = ref<'live' | 'file' | null>(null)
+export const fileName = ref('')
+export const source = ref<'live' | 'system' | 'file' | null>(null)
 /** Corrections made in the editor, keyed by word id. The original words are never modified. */
 export const edits = ref<Record<string, string>>({})
 
@@ -93,58 +95,40 @@ export const transcript = computed<Transcript>(() => {
 export const hasTranscript = computed(() => committed.value.length > 0 || partial.value.length > 0)
 
 /** Playback of the audio the recognizer heard; its timeline matches the word times. */
-export const audio = reactive({ url: '', seconds: 0, truncated: false, peaks: [] as number[], playing: false, time: 0, rate: 1 })
-const player: HTMLAudioElement | null = typeof Audio === 'undefined' ? null : new Audio()
-let frame = 0
-function tick() {
-  if (!player) return
-  audio.time = player.currentTime
-  if (audio.playing) frame = requestAnimationFrame(tick)
-}
-if (player) {
-  player.preload = 'auto'
-  player.addEventListener('play', () => { audio.playing = true; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick) })
-  player.addEventListener('pause', () => { audio.playing = false; audio.time = player.currentTime })
-  player.addEventListener('ended', () => { audio.playing = false; audio.time = player.duration || audio.seconds })
-  player.addEventListener('seeked', () => { audio.time = player.currentTime })
-}
+export const audio = reactive({ seconds: 0, growing: false, truncated: false, peaks: [] as number[], playing: false, time: 0, rate: 1 })
+const player = new PcmPlayer(start => invoke<ArrayBuffer>('session_audio', { start }),
+  () => audio.seconds, () => audio.growing, time => { audio.time = time }, error => {
+    audio.playing = false
+    player.stop()
+    if (error) notice.value = String(error)
+  })
 
 export function resetAudio() {
-  player?.pause()
-  if (player) player.removeAttribute('src')
-  if (audio.url) URL.revokeObjectURL(audio.url)
-  Object.assign(audio, { url: '', seconds: 0, truncated: false, peaks: [], playing: false, time: 0 })
-}
-
-async function loadAudio(seconds: number, truncated: boolean) {
-  resetAudio()
-  try {
-    const wav = await invoke<ArrayBuffer>('session_audio')
-    const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }))
-    const peaks = await invoke<number[]>('session_peaks', { count: 1200 })
-    Object.assign(audio, { url, seconds, truncated, peaks })
-    if (player) { player.src = url; player.playbackRate = audio.rate }
-  } catch (error) { notice.value = String(error) }
+  player.stop()
+  Object.assign(audio, { seconds: 0, growing: false, truncated: false, peaks: [], playing: false, time: 0 })
 }
 
 export function togglePlay() {
-  if (!player || !audio.url) return
-  if (player.paused) void player.play(); else player.pause()
+  if (!audio.seconds) return
+  if (audio.playing) { player.stop(); audio.playing = false }
+  else seek(audio.time >= audio.seconds ? 0 : audio.time, true)
 }
 export function seek(seconds: number, play = false) {
-  if (!player || !audio.url) return
-  player.currentTime = Math.min(Math.max(0, seconds), audio.seconds)
-  audio.time = player.currentTime
-  if (play && player.paused) void player.play()
+  if (!audio.seconds) return
+  audio.time = Math.min(Math.max(0, seconds), audio.seconds)
+  if (play || audio.playing) {
+    audio.playing = true
+    void player.play(audio.time, audio.rate)
+  }
 }
 export function setRate(rate: number) {
   audio.rate = rate
-  if (player) player.playbackRate = rate
+  if (audio.playing) seek(audio.time)
 }
 /** True while playback is inside [startMs, endMs). */
 export function isPlayingAt(startMs: number, endMs: number) {
   const ms = audio.time * 1000
-  return !!audio.url && ms >= startMs && ms < endMs
+  return audio.seconds > 0 && ms >= startMs && ms < endMs
 }
 
 export function clearTranscript() {
@@ -158,17 +142,36 @@ function handleEvent(event: AsrEvent) {
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
 
-export async function action(command: 'start_recording' | 'stop_recording' | 'transcribe_file') {
+export async function action(command: 'start_recording' | 'start_system' | 'stop_recording' | 'transcribe_file') {
   if (!isDesktop || operation.value) return
   notice.value = ''
   operation.value = true
   try {
-    if (command !== 'stop_recording') { clearTranscript(); source.value = command === 'start_recording' ? 'live' : 'file' }
+    if (command === 'start_system') widgetPending.value = true
     await invoke(command, command === 'stop_recording' ? {} : { language: language.value })
   } catch (error) {
     status.value = { state: 'error', code: 'error', message: String(error) }
-  } finally { operation.value = false }
+  } finally { operation.value = false; widgetPending.value = false }
 }
+
+export type Target = 'original' | 'fa' | 'en'
+function savedTarget(): Target {
+  const value = localStorage.getItem('sttban.caption.target')
+  return value === 'en' || value === 'fa' ? value : 'original'
+}
+export const captionTarget = ref<Target>(savedTarget())
+watch(captionTarget, value => localStorage.setItem('sttban.caption.target', value))
+const widgetPending = ref(false)
+const captionState = computed(() => ({
+  text: source.value === 'system' ? segmentPlainText(partial.value).slice(-1800) : '',
+  committed: source.value === 'system' ? segmentPlainText(committed.value.at(-1) ?? []).slice(-1800) : '',
+  target: captionTarget.value, status: status.value, locale: settings.locale, font: settings.persianFont,
+}))
+export type CaptionState = typeof captionState.value
+function sendCaption() {
+  if (source.value === 'system' || widgetPending.value) void emitTo('captions', 'caption-state', captionState.value).catch(() => {})
+}
+watch(captionState, sendCaption)
 
 const listeners: UnlistenFn[] = []
 let started = false
@@ -180,11 +183,18 @@ export async function start() {
   applySettings()
   if (!isDesktop) { status.value = { state: 'error', code: 'desktop_only' }; return }
   try {
+    listeners.push(await listen('caption-ready', sendCaption, { target: 'main' }))
+    listeners.push(await listen<{kind: 'live' | 'file' | 'system'; name?: string}>('asr-start', event => {
+      clearTranscript()
+      source.value = event.payload.kind
+      fileName.value = event.payload.name ?? ''
+    }, { target: 'main' }))
     listeners.push(await listen<AsrEvent>('asr-event', event => handleEvent(event.payload)))
     listeners.push(await listen<AsrStatus>('asr-status', event => { status.value = event.payload }))
-    listeners.push(await listen<{ seconds: number; truncated: boolean }>('asr-audio', event => {
-      if (event.payload.seconds > 0) void loadAudio(event.payload.seconds, event.payload.truncated); else resetAudio()
-    }))
+    listeners.push(await listen<{ seconds: number; truncated: boolean; peaks: number[]; growing: boolean }>('asr-audio', event => {
+      if (event.payload.seconds > 0) Object.assign(audio, event.payload)
+      else resetAudio()
+    }, { target: 'main' }))
     runtime.value = await invoke<RuntimeInfo>('runtime_info')
     ffmpeg.value = await invoke<FfmpegStatus>('ffmpeg_status')
   } catch (error) { status.value = { state: 'error', code: 'error', message: String(error) } }
