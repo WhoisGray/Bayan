@@ -302,11 +302,6 @@ fn stop_recording(state: State<'_, Controller>) -> Result<(), String> {
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
-    #[cfg(target_os = "macos")]
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--capture-system-audio")) {
-        extern "C" { fn sttban_capture_output() -> i32; }
-        std::process::exit(unsafe { sttban_capture_output() });
-    }
     tauri::Builder::default().manage(Controller::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {

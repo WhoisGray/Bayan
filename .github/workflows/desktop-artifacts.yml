@@ -55,6 +55,8 @@ jobs:
             macOS)
               name="SttBan-$PLATFORM-unsigned.zip"
               test -s "$root/macos/SttBan.app/Contents/Resources/icon.icns"
+              codesign --force --sign - "$root/macos/SttBan.app"
+              codesign --verify --strict --deep "$root/macos/SttBan.app"
               ditto -c -k --sequesterRsrc --keepParent "$root/macos/SttBan.app" "packages-out/$name"
               ;;
             Windows)

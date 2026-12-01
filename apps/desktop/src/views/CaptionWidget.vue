@@ -10,11 +10,24 @@ import { t } from '../i18n'
 const state = ref<CaptionState>()
 const size = ref(Math.max(14, Math.min(40, Number(localStorage.getItem('sttban.caption.size')) || 21)))
 const translated = ref('')
-const failed = ref(false)
+const errors = {
+  service_offline: 'caption_service_offline', model_missing: 'caption_model_missing',
+  timed_out: 'caption_timed_out', client_missing: 'caption_client_missing', request_failed: 'caption_request_failed',
+} as const
+const failure = ref<(typeof errors)[keyof typeof errors]>()
+
 const busy = ref(false)
 const scroll = ref<HTMLElement>()
 const original = computed(() => state.value?.text || state.value?.committed)
 const target = computed(() => state.value?.target ?? 'original')
+// A matching recognition language and script can be displayed directly; mixed captions still need translation.
+const translationTarget = computed(() => {
+  const lang = target.value
+  if (lang === 'original' || lang !== state.value?.speechLanguage) return lang
+  const letters = (original.value ?? '').match(/\p{L}/gu) ?? []
+  const script = lang === 'fa' ? /\p{Script=Arabic}/u : /\p{Script=Latin}/u
+  return letters.every(letter => script.test(letter)) ? 'original' : lang
+})
 let off: UnlistenFn | undefined
 let closed = false
 let lastRequest = ''
@@ -25,9 +38,9 @@ function scheduleTranslation() {
 }
 
 async function translate() {
-  if (busy.value || closed || failed.value) return
+  if (busy.value || closed || failure.value) return
   const text = original.value
-  const lang = target.value
+  const lang = translationTarget.value
   if (!text || lang === 'original') return
   const key = JSON.stringify([text, lang])
   if (key === lastRequest) return
@@ -37,18 +50,22 @@ async function translate() {
   try {
     const result = await invoke<string>('translate_caption', { text, target: lang })
     if (!closed && current === revision) translated.value = result
-  } catch {
-    if (!closed && current === revision) failed.value = true
+  } catch (error) {
+    if (!closed && current === revision) {
+      translated.value = ''
+      failure.value = typeof error === 'string' && Object.hasOwn(errors, error)
+        ? errors[error as keyof typeof errors] : errors.request_failed
+    }
   } finally {
     busy.value = false
-    if (key !== JSON.stringify([original.value, target.value])) scheduleTranslation()
+    if (lastRequest !== JSON.stringify([original.value, translationTarget.value])) scheduleTranslation()
   }
 }
 
-watch(target, () => { revision++; lastRequest = ''; translated.value = ''; failed.value = false }, { flush: 'sync' })
-watch([target, original], scheduleTranslation)
+watch(translationTarget, () => { revision++; lastRequest = ''; translated.value = ''; failure.value = undefined }, { flush: 'sync' })
+watch([translationTarget, original], scheduleTranslation)
 watch([original, translated], async () => { await nextTick(); if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight })
-function retry() { failed.value = false; lastRequest = ''; void translate() }
+function retry() { failure.value = undefined; lastRequest = ''; void translate() }
 function resize(change: number) { size.value += change; localStorage.setItem('sttban.caption.size', String(size.value)) }
 onMounted(async () => {
   applySettings()
@@ -76,8 +93,10 @@ onUnmounted(() => { closed = true; clearTimeout(pending); off?.() })
       <p v-if="original" dir="auto" :class="{ secondary: translated && target !== 'original' }">{{ original }}</p>
       <p v-else class="caption-placeholder">{{ state?.status.state === 'recording' ? t('caption_wait') : t('caption_connect') }}</p>
       <p v-if="translated && target !== 'original'" :dir="target === 'fa' ? 'rtl' : 'ltr'" aria-live="polite">{{ translated }}</p>
-      <small v-if="busy && !translated && target !== 'original'">{{ t('caption_translation') }}</small>
-      <div v-if="failed" class="translation-error" role="status">{{ t('caption_setup') }} <button @click="retry">{{ t('caption_retry') }}</button></div>
+      <small v-if="busy && !translated && translationTarget !== 'original'">{{ t('caption_translation') }}</small>
+      <div v-if="failure" class="translation-error" role="status">{{ t(failure) }}
+        <button @click="retry">{{ t('caption_retry') }}</button>
+        <button @click="emitTo('main', 'caption-use-original')">{{ t('caption_use_original') }}</button></div>
     </div>
   </main>
 </template>

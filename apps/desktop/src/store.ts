@@ -165,7 +165,7 @@ const widgetPending = ref(false)
 const captionState = computed(() => ({
   text: source.value === 'system' ? segmentPlainText(partial.value).slice(-1800) : '',
   committed: source.value === 'system' ? segmentPlainText(committed.value.at(-1) ?? []).slice(-1800) : '',
-  target: captionTarget.value, status: status.value, locale: settings.locale, font: settings.persianFont,
+  speechLanguage: currentLanguage.value || language.value, target: captionTarget.value, status: status.value, locale: settings.locale, font: settings.persianFont,
 }))
 export type CaptionState = typeof captionState.value
 function sendCaption() {
@@ -183,6 +183,7 @@ export async function start() {
   applySettings()
   if (!isDesktop) { status.value = { state: 'error', code: 'desktop_only' }; return }
   try {
+    listeners.push(await listen('caption-use-original', () => { captionTarget.value = 'original' }, { target: 'main' }))
     listeners.push(await listen('caption-ready', sendCaption, { target: 'main' }))
     listeners.push(await listen<{kind: 'live' | 'file' | 'system'; name?: string}>('asr-start', event => {
       clearTranscript()

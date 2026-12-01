@@ -1,5 +1,5 @@
 //! Read the default output monitor. No microphone fallback.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub fn capture(
     stop: &std::sync::atomic::AtomicBool,
     mut on_samples: impl FnMut(Vec<f32>) -> Result<(), String>,
@@ -11,7 +11,6 @@ pub fn capture(
         thread,
         time::Duration,
     };
-    #[cfg(target_os = "linux")]
     let mut command = {
         let mut command = Command::new("parec");
         command.args([
@@ -21,12 +20,6 @@ pub fn capture(
             "--rate=16000",
             "--raw",
         ]);
-        command
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
-        command.arg("--capture-system-audio");
         command
     };
     let mut child = command
@@ -87,4 +80,62 @@ pub fn capture(
             format!("{e}: {detail}")
         }
     })
+}
+
+#[cfg(target_os = "macos")]
+pub fn capture(
+    stop: &std::sync::atomic::AtomicBool,
+    mut on_samples: impl FnMut(Vec<f32>) -> Result<(), String>,
+) -> Result<(), String> {
+    use std::{
+        ffi::{c_char, c_void, CStr},
+        ptr::NonNull,
+        sync::atomic::Ordering,
+    };
+
+    extern "C" {
+        fn sttban_capture_open() -> *mut c_void;
+        fn sttban_capture_read(
+            capture: *mut c_void,
+            samples: *mut f32,
+            len: usize,
+            error: *mut c_char,
+            error_size: usize,
+        ) -> isize;
+        fn sttban_capture_close(capture: *mut c_void);
+    }
+    struct Session(NonNull<c_void>);
+    impl Drop for Session {
+        fn drop(&mut self) {
+            // Balance the retained Objective-C session, including on receiver failures.
+            unsafe { sttban_capture_close(self.0.as_ptr()) }
+        }
+    }
+
+    let session = Session(
+        NonNull::new(unsafe { sttban_capture_open() })
+            .ok_or("System audio captions require macOS 13 or later")?,
+    );
+    let mut samples = [0.0; 1024];
+    let mut error = [0; 1024];
+    while !stop.load(Ordering::Relaxed) {
+        let count = unsafe {
+            sttban_capture_read(
+                session.0.as_ptr(),
+                samples.as_mut_ptr(),
+                samples.len(),
+                error.as_mut_ptr(),
+                error.len(),
+            )
+        };
+        if count < 0 {
+            return Err(unsafe { CStr::from_ptr(error.as_ptr()) }
+                .to_string_lossy()
+                .into_owned());
+        }
+        if count > 0 {
+            on_samples(samples[..count as usize].to_vec())?;
+        }
+    }
+    Ok(())
 }
