@@ -16,7 +16,7 @@ use tinyasr::{Files, Models, Options, Session};
 
 const MAX_MODEL_BYTES: u64 = 1024 * 1024 * 1024;
 const ASR_SHA256: &str = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411";
-const VAD_SHA256: &str = "cf8770c9376f65ffb8c6667bbca0edb993d9768902b3a0200b1041bcb16adaa4";
+const VAD_SHA256: &str = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13";
 /// Maximum samples per push, just over one minute at 16 kHz.
 pub const MAX_AUDIO_SAMPLES: usize = 1024 * 1024;
 

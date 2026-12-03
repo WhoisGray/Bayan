@@ -22,7 +22,7 @@ System audio uses ScreenCaptureKit on macOS 13 or later (allow SttBan under **Pr
 
 Build prerequisites are Node.js, Rust, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/). On macOS these include Xcode or the Xcode command-line tools. The Node and Rust toolchains are needed to build from source, not to use a packaged application.
 
-The TinyASR source must be available in `vendor/tinyasr` at commit `e034289132667fa8e87dd8d474a4dc59d447b2dc`. Its `models/en-fa.tzf.gz` and `models/silero_vad.onnx.gz` files are configured as bundled recognition and voice-activity models. The application checks each compressed file against its pinned SHA-256 before loading it. The model files and source carry upstream license obligations; do not substitute an unverified download.
+The TinyASR source must be available in `vendor/tinyasr` at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. Its `models/en-fa.tzf.gz` and `models/silero_vad.onnx.gz` files are configured as bundled recognition and voice-activity models. The application checks each compressed file against its pinned SHA-256 before loading it. The model files and source carry upstream license obligations; do not substitute an unverified download.
 
 From the repository root:
 
@@ -65,4 +65,4 @@ The v0.1.1 release workflow packaged only macOS. The updated workflow builds mac
 
 ## Attribution and license
 
-SttBan is maintained by [whoisgray](https://github.com/whoisgray). It incorporates [TinyASR](https://github.com/dkaraush/tinyasr) at commit `e034289132667fa8e87dd8d474a4dc59d447b2dc`. TinyASR and its models are GPL-3.0-or-later; see [LICENSE](LICENSE) and the preliminary [license audit](docs/LICENSE_AUDIT.md) for the upstream and third-party notices. The dependency and distribution audit is not complete.
+SttBan is maintained by [whoisgray](https://github.com/whoisgray). It incorporates [TinyASR](https://github.com/dkaraush/tinyasr) at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. TinyASR and its models are GPL-3.0-or-later; see [LICENSE](LICENSE) and the preliminary [license audit](docs/LICENSE_AUDIT.md) for the upstream and third-party notices. The dependency and distribution audit is not complete.
