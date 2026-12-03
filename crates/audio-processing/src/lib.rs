@@ -38,7 +38,7 @@ impl Capture {
     }
 
     fn open(name: Option<String>, loopback: bool) -> Result<Self, String> {
-        let (output, events) = mpsc::sync_channel(32);
+        let (output, events) = mpsc::sync_channel(128);
         let (stop, stopped) = mpsc::channel();
         let (ready, started) = mpsc::sync_channel(1);
         let thread = thread::spawn(move || capture_thread(name, loopback, output, stopped, ready));
@@ -136,12 +136,13 @@ fn capture_thread(
         }
     };
     drop(stream);
-    let result = result.and_then(|()| {
+    let drained = (|| {
         while let Ok(samples) = raw.try_recv() {
             converter.push(&samples, &output)?;
         }
         converter.finish(&output)
-    });
+    })();
+    let result = result.and(drained);
     if let Err(ref error) = result {
         let _ = output.try_send(CaptureEvent::Error(error.clone()));
     }
@@ -169,7 +170,7 @@ fn setup(name: Option<String>, loopback: bool) -> Result<Setup, String> {
     if channels == 0 || rate == 0 {
         return Err("invalid microphone format".into());
     }
-    let (tx, rx) = mpsc::sync_channel(16);
+    let (tx, rx) = mpsc::sync_channel(128);
     let failed = Arc::new(AtomicBool::new(false));
     let config_data = config.config();
     let errflag = failed.clone();
@@ -211,6 +212,7 @@ where
     f32: cpal::FromSample<T>,
 {
     move |input, _| {
+        if failed.load(Ordering::Relaxed) { return; }
         let mono: Vec<f32> = input
             .chunks_exact(channels)
             .map(|frame| {
@@ -335,12 +337,8 @@ fn send(output: &SyncSender<CaptureEvent>, data: Vec<f32>) -> Result<(), String>
     if data.is_empty() {
         return Ok(());
     }
-    output
-        .try_send(CaptureEvent::Samples(data))
-        .map_err(|e| match e {
-            TrySendError::Full(_) => "audio processing queue overflowed".to_owned(),
-            TrySendError::Disconnected(_) => "audio receiver closed".to_owned(),
-        })
+    // This is the conversion thread. Only the device callback must never block.
+    output.send(CaptureEvent::Samples(data)).map_err(|_| "audio receiver closed".to_owned())
 }
 
 #[cfg(test)]
@@ -371,9 +369,13 @@ mod tests {
         }
     }
     #[test]
-    fn queue_overflow_is_an_error() {
-        let (tx, _rx) = mpsc::sync_channel(1);
+    fn converter_waits_for_a_slow_consumer() {
+        let (tx, rx) = mpsc::sync_channel(1);
         send(&tx, vec![0.0]).unwrap();
-        assert!(send(&tx, vec![0.0]).unwrap_err().contains("overflow"));
+        let sender = thread::spawn(move || send(&tx, vec![1.0]));
+        for expected in [0.0, 1.0] {
+            assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(CaptureEvent::Samples(s)) if s == [expected]));
+        }
+        sender.join().unwrap().unwrap();
     }
 }

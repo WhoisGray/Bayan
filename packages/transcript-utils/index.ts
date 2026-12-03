@@ -79,7 +79,7 @@ export function validateTranscript(transcript: Transcript): void {
   }
 }
 
-function segmentText(segment: Segment, version: TextVersion): string {
+export function segmentText(segment: Segment, version: TextVersion): string {
   return segment.words.map((word, index) => `${index && !word.join ? ' ' : ''}${wordText(word, version)}`).join('')
 }
 
@@ -177,26 +177,28 @@ export interface RawWord {
  * starts never go backwards, every word lasts at least 1 ms, and a segment never starts
  * before the previous one ended. Text and word order are never changed.
  */
+export function appendCommit(segments: Segment[], commit: RawWord[]): void {
+  const previousEnd = segments.at(-1)?.endMs ?? 0
+  const words = commit.filter(word => word.text.trim() !== '')
+  if (!words.length) return
+  const toMs = (seconds: number) => (Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : 0)
+  const segmentId = `s${segments.length + 1}`
+  const firstStart = words.reduce((start, word) => Math.min(start, toMs(word.start)), Infinity)
+  const segmentStart = Math.max(previousEnd, firstStart)
+  let cursor = segmentStart
+  let segmentEnd = segmentStart + 1
+  const built: Word[] = words.map((word, index) => {
+    const startMs = Math.max(cursor, toMs(word.start))
+    const endMs = Math.max(startMs + 1, toMs(word.end))
+    cursor = startMs
+    segmentEnd = Math.max(segmentEnd, endMs)
+    return { id: `${segmentId}w${index + 1}`, text: word.text, startMs, endMs, ...(word.join ? { join: true } : {}) }
+  })
+  segments.push({ id: segmentId, startMs: segmentStart, endMs: segmentEnd, words: built })
+}
+
 export function buildTranscript(commits: RawWord[][]): Transcript {
   const segments: Segment[] = []
-  let previousEnd = 0
-  for (const commit of commits) {
-    const words = commit.filter(word => word.text.trim() !== '')
-    if (!words.length) continue
-    const toMs = (seconds: number) => (Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : 0)
-    const segmentId = `s${segments.length + 1}`
-    const segmentStart = Math.max(previousEnd, Math.min(...words.map(word => toMs(word.start))))
-    let cursor = segmentStart
-    let segmentEnd = segmentStart + 1
-    const built: Word[] = words.map((word, index) => {
-      const startMs = Math.max(cursor, toMs(word.start))
-      const endMs = Math.max(startMs + 1, toMs(word.end))
-      cursor = startMs
-      segmentEnd = Math.max(segmentEnd, endMs)
-      return { id: `${segmentId}w${index + 1}`, text: word.text, startMs, endMs, ...(word.join ? { join: true } : {}) }
-    })
-    segments.push({ id: segmentId, startMs: segmentStart, endMs: segmentEnd, words: built })
-    previousEnd = segmentEnd
-  }
+  for (const commit of commits) appendCommit(segments, commit)
   return { segments }
 }

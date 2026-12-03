@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { PcmPlayer } from './pcm-player'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { emitTo, listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { buildTranscript, editWord, segmentPlainText, type TextVersion, type Transcript } from '../../../packages/transcript-utils/index.ts'
+import { appendCommit, editWord, segmentPlainText, type Segment, type TextVersion, type Transcript } from '../../../packages/transcript-utils/index.ts'
 
 export type Word = { text: string; start: number; end: number; join: boolean }
 type AsrEvent =
@@ -73,8 +73,7 @@ export const status = ref<AsrStatus>({ state: 'idle' })
 export const operation = ref(false)
 export const notice = ref('')
 export const currentLanguage = ref('')
-/** Committed segments: one array of words per commit event from the engine. */
-export const committed = ref<Word[][]>([])
+export const committed = ref<Segment[]>([])
 export const partial = ref<Word[]>([])
 export const fileName = ref('')
 export const source = ref<'live' | 'system' | 'file' | null>(null)
@@ -86,7 +85,7 @@ export const isRecording = computed(() => status.value.state === 'recording')
 
 /** The committed transcript as validated, timed segments, with the user's edits applied. */
 export const transcript = computed<Transcript>(() => {
-  let built = buildTranscript(committed.value)
+  let built: Transcript = { segments: committed.value }
   for (const [id, text] of Object.entries(edits.value)) {
     try { built = editWord(built, id, text) } catch { /* the word no longer exists */ }
   }
@@ -137,7 +136,7 @@ export function clearTranscript() {
 }
 
 function handleEvent(event: AsrEvent) {
-  if (event.type === 'commit') { committed.value.push(event.words); partial.value = [] }
+  if (event.type === 'commit') { appendCommit(committed.value, event.words); partial.value = [] }
   else if (event.type === 'partial') partial.value = [...event.open, ...event.tail]
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
@@ -164,7 +163,7 @@ watch(captionTarget, value => localStorage.setItem('sttban.caption.target', valu
 const widgetPending = ref(false)
 const captionState = computed(() => ({
   text: source.value === 'system' ? segmentPlainText(partial.value).slice(-1800) : '',
-  committed: source.value === 'system' ? segmentPlainText(committed.value.at(-1) ?? []).slice(-1800) : '',
+  committed: source.value === 'system' ? segmentPlainText(committed.value.at(-1)?.words ?? []).slice(-1800) : '',
   speechLanguage: currentLanguage.value || language.value, target: captionTarget.value, status: status.value, locale: settings.locale, font: settings.persianFont,
 }))
 export type CaptionState = typeof captionState.value

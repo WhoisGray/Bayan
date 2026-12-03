@@ -44,19 +44,30 @@ pub fn capture(
     let (tx, rx) = mpsc::sync_channel(16);
     let reader = thread::spawn(move || {
         let mut bytes = [0; 4096];
-        while stdout.read_exact(&mut bytes).is_ok() {
-            let samples = bytes
+        let mut carry = 0;
+        while let Ok(n) = stdout.read(&mut bytes[carry..]) {
+            if n == 0 { break; }
+            let end = carry + n;
+            if end < 4 {
+                carry = end;
+                continue;
+            }
+            let samples = bytes[..end]
                 .chunks_exact(4)
                 .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
                 .collect();
+            carry = end % 4;
+            bytes.copy_within(end - carry..end, 0);
             if tx.send(samples).is_err() {
                 break;
             }
         }
     });
+    let mut stopping = false;
     let result = loop {
-        if stop.load(Ordering::Relaxed) {
-            break Ok(());
+        if !stopping && stop.load(Ordering::Relaxed) {
+            stopping = true;
+            let _ = child.kill();
         }
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(samples) => {
@@ -65,6 +76,7 @@ pub fn capture(
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => (),
+            Err(_) if stopping => break Ok(()),
             Err(_) => break Err("System audio capture ended".to_owned()),
         }
     };
@@ -95,6 +107,7 @@ pub fn capture(
 
     extern "C" {
         fn sttban_capture_open() -> *mut c_void;
+        fn sttban_capture_end_input(capture: *mut c_void);
         fn sttban_capture_read(
             capture: *mut c_void,
             samples: *mut f32,
@@ -118,7 +131,12 @@ pub fn capture(
     );
     let mut samples = [0.0; 1024];
     let mut error = [0; 1024];
-    while !stop.load(Ordering::Relaxed) {
+    let mut draining = false;
+    loop {
+        if !draining && stop.load(Ordering::Relaxed) {
+            unsafe { sttban_capture_end_input(session.0.as_ptr()) };
+            draining = true;
+        }
         let count = unsafe {
             sttban_capture_read(
                 session.0.as_ptr(),
@@ -135,7 +153,8 @@ pub fn capture(
         }
         if count > 0 {
             on_samples(samples[..count as usize].to_vec())?;
+        } else if draining {
+            return Ok(());
         }
     }
-    Ok(())
 }

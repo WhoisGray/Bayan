@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Captions, Mic, Square } from 'lucide-vue-next'
 import { t, statusMessage, stateLabel } from '../i18n'
-import { action, active, captionTarget, source, currentLanguage, isDesktop, isRecording, language, operation, status } from '../store'
+import { action, active, captionTarget, source, currentLanguage, hasTranscript, isDesktop, isRecording, language, operation, status } from '../store'
+import ExportControl from '../components/ExportControl.vue'
 import TranscriptPanel from '../components/TranscriptPanel.vue'
 </script>
 
@@ -22,6 +23,7 @@ import TranscriptPanel from '../components/TranscriptPanel.vue'
         </div>
         <button v-if="isRecording && source === 'live'" class="primary stop" type="button" :disabled="operation" @click="action('stop_recording')"><Square :size="15" fill="currentColor" />{{ t('stop_recording') }}</button>
         <button v-else class="primary" type="button" :disabled="active || !isDesktop" @click="action('start_recording')"><Mic :size="16" />{{ t('start_recording') }}</button>
+        <ExportControl v-if="source === 'live' && !active && hasTranscript" session-text />
       </div>
       <p v-if="source !== 'system' && statusMessage(status)" class="message" :class="{ error: status.state === 'error' }" role="status">{{ statusMessage(status) }}</p>
       <div class="panel-foot"><span>{{ t('backend') }} <strong>{{ t('backend_cpu') }}</strong></span><span v-if="currentLanguage">{{ t('engine_language') }} <strong class="mono" dir="ltr">{{ currentLanguage }}</strong></span></div>
@@ -37,6 +39,7 @@ import TranscriptPanel from '../components/TranscriptPanel.vue'
         </div>
         <button v-if="source === 'system' && active" class="primary stop" :disabled="operation" @click="action('stop_recording')"><Square :size="15" />{{ t('caption_stop') }}</button>
         <button v-else class="primary" :disabled="active || !isDesktop" @click="action('start_system')"><Captions :size="17" />{{ t('caption_open') }}</button>
+        <ExportControl v-if="source === 'system' && !active && hasTranscript" session-text />
       </div>
       <p v-if="source === 'system' && statusMessage(status)" class="message" :class="{ error: status.state === 'error' }" role="status">{{ statusMessage(status) }}</p>
       <p v-if="captionTarget !== 'original'" class="hint">{{ t('caption_setup') }}</p>

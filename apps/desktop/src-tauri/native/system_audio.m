@@ -1,6 +1,8 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <CoreMedia/CoreMedia.h>
 
+// Sixteen seconds of mono f32 (1 MiB) absorb temporary inference stalls.
+enum { BufferSamples = 16 * 16000 };
 // Stream ownership stays on lifecycle. The sample callback and Rust reader share the condition.
 API_AVAILABLE(macos(13.0))
 @interface AudioCapture : NSObject <SCStreamOutput, SCStreamDelegate> {
@@ -9,10 +11,13 @@ API_AVAILABLE(macos(13.0))
     BOOL closed, running;
     NSCondition *condition;
     NSMutableData *pcm;
+    NSUInteger head, queued;
+    BOOL inputEnded;
     NSString *failure;
 }
 - (void)start;
 - (void)close;
+- (void)endInput;
 - (NSInteger)readSamples:(float *)out capacity:(NSUInteger)capacity error:(char *)error errorSize:(NSUInteger)size;
 @end
 
@@ -21,7 +26,7 @@ API_AVAILABLE(macos(13.0))
     if ((self = [super init])) {
         lifecycle = dispatch_queue_create("sttban.capture", DISPATCH_QUEUE_SERIAL);
         condition = [NSCondition new];
-        pcm = [NSMutableData new];
+        pcm = [NSMutableData dataWithLength:BufferSamples * sizeof(float)];
     }
     return self;
 }
@@ -85,6 +90,13 @@ API_AVAILABLE(macos(13.0))
     });
 }
 
+- (void)endInput {
+    [condition lock];
+    inputEnded = YES;
+    [condition signal];
+    [condition unlock];
+}
+
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
     [self report:error.localizedDescription];
 }
@@ -104,9 +116,18 @@ API_AVAILABLE(macos(13.0))
     if (list.mNumberBuffers && list.mBuffers[0].mDataByteSize) {
         AudioBuffer buf = list.mBuffers[0];
         [condition lock];
-        if (!failure) {
-            if (pcm.length + buf.mDataByteSize > 4 * 16000 * sizeof(float)) failure = @"System audio processing fell behind";
-            else [pcm appendBytes:buf.mData length:buf.mDataByteSize];
+        if (!inputEnded && !failure) {
+            NSUInteger count = buf.mDataByteSize / sizeof(float);
+            if (count > BufferSamples - queued) failure = @"System audio processing fell behind";
+            else {
+                NSUInteger tail = (head + queued) % BufferSamples;
+                NSUInteger first = MIN(count, BufferSamples - tail);
+                float *ring = pcm.mutableBytes;
+                const float *input = buf.mData;
+                memcpy(ring + tail, input, first * sizeof(float));
+                memcpy(ring, input + first, (count - first) * sizeof(float));
+                queued += count;
+            }
         }
         [condition signal];
         [condition unlock];
@@ -116,15 +137,18 @@ API_AVAILABLE(macos(13.0))
 
 - (NSInteger)readSamples:(float *)out capacity:(NSUInteger)capacity error:(char *)error errorSize:(NSUInteger)size {
     [condition lock];
-    if (!failure && !pcm.length) [condition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-    NSInteger count = MIN(capacity, pcm.length / sizeof(float));
-    if (failure) {
+    if (!failure && !inputEnded && !queued) [condition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    NSInteger count = MIN(capacity, queued);
+    if (count > 0) {
+        NSUInteger first = MIN((NSUInteger)count, BufferSamples - head);
+        const float *ring = pcm.bytes;
+        memcpy(out, ring + head, first * sizeof(float));
+        memcpy(out + first, ring, (count - first) * sizeof(float));
+        head = (head + count) % BufferSamples;
+        queued -= count;
+    } else if (failure) {
         snprintf(error, size, "%s", failure.UTF8String);
         count = -1;
-    } else if (count > 0) {
-        NSRange range = NSMakeRange(0, count * sizeof(float));
-        [pcm getBytes:out range:range];
-        [pcm replaceBytesInRange:range withBytes:NULL length:0];
     }
     [condition unlock];
     return count;
@@ -149,6 +173,10 @@ intptr_t sttban_capture_read(void *capture, float *out, size_t capacity, char *e
         }
         return -1;
     }
+}
+
+void sttban_capture_end_input(void *capture) {
+    if (@available(macOS 13.0, *)) [(__bridge AudioCapture *)capture endInput];
 }
 
 void sttban_capture_close(void *capture) {

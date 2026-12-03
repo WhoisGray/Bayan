@@ -7,6 +7,7 @@ use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc, Mut
 use tauri::{AppHandle, Emitter, Manager, State};
 
 mod captions;
+mod live_pcm;
 mod system_audio;
 mod session_audio;
 use captions::translate_caption;
@@ -138,6 +139,42 @@ fn audio_progress(audio: &SessionAudio, growing: bool) -> Value {
     })
 }
 
+fn capture_live(app: &AppHandle, source: Source, stop: &AtomicBool, mut consume: impl FnMut(Vec<f32>) -> Result<(), String>) -> Result<(), String> {
+    status(app, "loading", if source == Source::System { "starting_system" } else { "starting_microphone" }, "Opening audio capture");
+    #[cfg(any(target_os="macos", target_os="linux"))]
+    if source == Source::System {
+        let mut first = true;
+        return system_audio::capture(stop, |samples| {
+            if first { status(app, "recording", "system_audio", "Listening to system audio"); first = false; }
+            consume(samples)
+        });
+    }
+    #[cfg(target_os="windows")]
+    let capture = if source == Source::System { audio_processing::Capture::system_output()? } else { audio_processing::Capture::start(None)? };
+    #[cfg(not(target_os="windows"))]
+    let capture = audio_processing::Capture::start(None)?;
+    status(app, "recording", if source == Source::System { "system_audio" } else { "recording" }, "Recording");
+    while !stop.load(Ordering::Relaxed) {
+        match capture.events.recv_timeout(Duration::from_millis(100)) {
+            Ok(audio_processing::CaptureEvent::Samples(samples)) => consume(samples)?,
+            Ok(audio_processing::CaptureEvent::Error(e)) => return Err(e),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                capture.join()?;
+                return Err("Audio capture ended unexpectedly".into());
+            }
+        }
+    }
+    capture.request_stop();
+    for event in &capture.events {
+        match event {
+            audio_processing::CaptureEvent::Samples(samples) => consume(samples)?,
+            audio_processing::CaptureEvent::Error(e) => return Err(e),
+        }
+    }
+    capture.join()
+}
+
 fn transcribe_path(app: &AppHandle, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool) -> Result<(), String> {
     // Start the decoder before model loading. Bounded read-ahead makes the first audio immediately playable.
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(256);
@@ -210,40 +247,12 @@ fn launch(app: AppHandle, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Au
                 if source == Source::Microphone { audio.lock().map_err(|_| "Audio unavailable")?.push(&samples); }
                 push(&worker, &app, samples)
             };
-            #[cfg(any(target_os="macos", target_os="linux"))]
-            if source == Source::System {
-                status(&app, "loading", "starting_system", "Opening system output");
-                let mut first = true;
-                system_audio::capture(&stop, |samples| {
-                    if first { status(&app, "recording", "system_audio", "Listening to system audio"); first = false; }
-                    consume(samples)
-                })?;
-                return finish(worker, &app);
-            }
-            status(&app, "loading", if source == Source::System { "starting_system" } else { "starting_microphone" }, "Opening audio capture");
-            #[cfg(target_os="windows")]
-            let capture = if source == Source::System { audio_processing::Capture::system_output()? } else { audio_processing::Capture::start(None)? };
-            #[cfg(not(target_os="windows"))]
-            let capture = audio_processing::Capture::start(None)?;
-            status(&app, "recording", if source == Source::System { "system_audio" } else { "recording" }, "Recording");
-            while !stop.load(Ordering::Relaxed) {
-                match capture.events.recv_timeout(Duration::from_millis(100)) {
-                    Ok(audio_processing::CaptureEvent::Samples(samples)) => consume(samples)?,
-                    Ok(audio_processing::CaptureEvent::Error(e)) => return Err(e),
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
-                    Err(_) => return Err("Audio capture ended unexpectedly".into()),
-                }
-            }
-            capture.request_stop();
-            for event in &capture.events {
-                match event {
-                    audio_processing::CaptureEvent::Samples(samples) => consume(samples)?,
-                    audio_processing::CaptureEvent::Error(e) => return Err(e),
-                }
-            }
-            capture.join()?;
+            let mut pcm = live_pcm::LivePcm::default();
+            let captured = capture_live(&app, source, &stop, |samples| pcm.feed(&samples, &consume));
             status(&app, "processing", "finalizing", "Finalizing transcript");
-            finish(worker, &app)
+            let tail = pcm.flush(consume);
+            let finalized = finish(worker, &app);
+            captured.and(tail).and(finalized)
         }));
         if began && source != Source::System {
             let progress = audio.lock().ok().map(|audio| audio_progress(&audio, false));
