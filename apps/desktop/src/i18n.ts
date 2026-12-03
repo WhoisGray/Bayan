@@ -5,7 +5,7 @@ export type Locale = 'fa' | 'en'
 
 const en = {
   appName: 'SttBan',
-  tagline: 'Offline speech to text',
+  tagline: 'Offline transcription',
   nav_home: 'Home', nav_live: 'Live transcription', nav_files: 'File transcription', nav_editor: 'Transcript editor',
   nav_settings: 'Settings', nav_about: 'About', nav_label: 'Workspace',
   badge_device: 'On this device',
@@ -16,7 +16,8 @@ const en = {
   error_prefix: 'Could not finish',
   desktop_only: 'Open the SttBan desktop app to use transcription.',
 
-  home_title: 'Welcome to SttBan', home_intro: 'Turn speech into Persian and English text. Recognition runs on this device and needs no internet connection.',
+  home_title: 'Workspace', home_studio: 'Transcription studio',
+  home_intro: 'Turn meetings and recordings into Persian and English transcripts.',
   home_start_live: 'Start live transcription', home_open_file: 'Transcribe a file',
   home_quick: 'Quick actions',
   home_live_desc: 'Speak into the microphone and watch the text appear.', home_files_desc: 'Open a recording or a video and get a transcript.',
@@ -81,7 +82,7 @@ export type Key = keyof typeof en
 
 const fa: Record<Key, string> = {
   appName: 'STTBan',
-  tagline: 'تبدیل گفتار به متن، آفلاین',
+  tagline: 'تبدیل گفتار آفلاین',
   nav_home: 'صفحه اصلی', nav_live: 'تبدیل زنده گفتار', nav_files: 'تبدیل فایل صوتی', nav_editor: 'ویرایشگر متن',
   nav_settings: 'تنظیمات', nav_about: 'درباره', nav_label: 'فضای کار',
   badge_device: 'روی همین دستگاه',
@@ -92,7 +93,8 @@ const fa: Record<Key, string> = {
   error_prefix: 'کار کامل نشد',
   desktop_only: 'برای تبدیل گفتار، برنامه دسکتاپ SttBan را باز کنید.',
 
-  home_title: 'خوش آمدید به STTBan', home_intro: 'گفتار فارسی و انگلیسی را به متن تبدیل کنید. پردازش روی همین دستگاه انجام می‌شود و اینترنت لازم نیست.',
+  home_title: 'میز کار', home_studio: 'استودیوی گفتار',
+  home_intro: 'گفت‌وگوی جلسه یا فایل ضبط‌شده را به متن فارسی و انگلیسی تبدیل کنید.',
   home_start_live: 'شروع تبدیل زنده', home_open_file: 'تبدیل یک فایل',
   home_quick: 'دسترسی سریع',
   home_live_desc: 'در میکروفون صحبت کنید و متن را همزمان ببینید.', home_files_desc: 'یک فایل صوتی یا ویدیویی را باز کنید و متن آن را بگیرید.',

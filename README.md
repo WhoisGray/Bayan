@@ -1,6 +1,6 @@
 # SttBan
 
-[راهنمای فارسی](README.fa.md) · [Download v0.1.1 for macOS](https://github.com/WhoisGray/sttban/releases/tag/v0.1.1)
+[راهنمای فارسی](README.fa.md) · [Download desktop packages](https://github.com/WhoisGray/sttban/releases/latest)
 
 SttBan is a desktop speech-to-text application in development for Persian and English. It uses the [TinyASR](https://github.com/dkaraush/tinyasr) Zipformer engine directly from Rust, with a Tauri 2 desktop shell and a Vue interface. The goal is local transcription without an account or cloud service.
 
@@ -12,7 +12,7 @@ SttBan is a desktop speech-to-text application in development for Persian and En
 
 Choose a recording in **File transcription**. Play, pause or seek anywhere in the decoded portion while the waveform and transcript grow. Selecting a timed word plays from that point.
 
-In **Live transcription**, choose a caption language under **System audio captions** and select **Open live captions**. Drag the title bar to move the window above your meeting, drag its edges to resize, or use the plus and minus buttons to change the text size. Closing the window stops capture. The default shows the original Persian or English speech.
+In **Live transcription**, choose a caption language under **System audio captions** and select **Open live captions**. Drag the title bar to move the window above your meeting, drag its edges to resize, or use the plus and minus buttons to change the text size. Closing the window stops capture. The default shows the original Persian or English speech. After capture ends, select **Save session text (TXT)** in the main window to keep the transcript before starting another session.
 
 For translated captions, run [Ollama](https://ollama.com/) on this computer, install its model once with `ollama pull gemma3:4b`, and select Persian or English. Start the Ollama app or run `ollama serve` if the local service is stopped. SttBan sends caption text to the local service using `curl` and keeps showing the original while the translation is generated. Translation speed depends on the device.
 

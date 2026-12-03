@@ -11,3 +11,9 @@ Taken from the design: the dark surface palette, indigo primary and mint success
 | تبدیل فایل و پردازش دسته‌ای | files | Single-file flow with format chips and the ffmpeg note. No batch queue, ZIP export, drag-and-drop or per-file progress. |
 | ویرایشگر صوت و متن | editor | Word-level correction (original text and timing kept), text version choice and export. No audio playback, waveform, speaker labels or custom dictionary. |
 | منوبار و دسترسی سریع مک | menubar | Not implemented. |
+
+## Desktop studio in v0.2.0
+
+The current workspace uses a petrol canvas, sea-glass waveform artwork and a matching launcher icon. The waveform identifies the two audio entry points. The capture and transcript screens use solid reading surfaces. The action bar samples the local backdrop and refracts it along an 11 px bevel, following the marked-backdrop approach demonstrated in [Glisse](https://glisse.kelvinzhang.com/). Its Vue implementation redraws on image load, resize and reading-direction changes. Pointer highlights and the 220 ms navigation entrance respect reduced motion. The sidebar mirrors in Persian and retains accessible button names in its compact icon layout.
+
+ImageGen produced the two original raster assets. The studio brief was a row of upright sea-glass fins forming a sound wave on a dark petrol tabletop, leaving room for text. The icon brief was five polished aqua waveform bars on a dark rounded tile with transparent corners. The local WebP and native icon renditions ship in the application.

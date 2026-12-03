@@ -7,11 +7,11 @@ import TranscriptPanel from '../components/TranscriptPanel.vue'
 </script>
 
 <template>
-  <div class="view">
+  <div class="view live-desk">
     <header class="view-head"><h1>{{ t('nav_live') }}</h1><p>{{ t('live_intro') }}</p></header>
     <section class="panel" aria-labelledby="mic-title">
       <div class="panel-head">
-        <h2 id="mic-title">{{ t('live_mic') }}</h2>
+        <h2 id="mic-title"><Mic :size="18" />{{ t('live_mic') }}</h2>
         <span v-if="source !== 'system'" class="chip" :class="{ rec: isRecording, bad: status.state === 'error' }"><span class="dot"></span>{{ stateLabel(status.state) }}</span>
       </div>
       <div class="controls">
