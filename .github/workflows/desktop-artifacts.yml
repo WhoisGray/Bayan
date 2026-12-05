@@ -76,6 +76,17 @@ jobs:
           else
             sha256sum "$name" > "$name.sha256"
           fi
+      - name: Archive the macOS updater bundle
+        if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS'
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          name="Bayan-$PLATFORM.app.tar.gz"
+          tar -czf "packages-out/$name" -C apps/desktop/src-tauri/target/release/bundle/macos Bayan.app
+          cd packages-out
+          shasum -a 256 "$name" > "$name.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: Bayan-${{ matrix.platform }}
@@ -97,15 +108,18 @@ jobs:
       - name: Verify release set
         working-directory: packages-out
         run: |
-          for name in Bayan-macos-arm64-unsigned.zip Bayan-macos-x64-unsigned.zip Bayan-windows-x64-setup.exe Bayan-linux-amd64.deb; do
+          for name in Bayan-macos-arm64-unsigned.zip Bayan-macos-x64-unsigned.zip Bayan-windows-x64-setup.exe Bayan-linux-amd64.deb Bayan-macos-arm64.app.tar.gz Bayan-macos-x64.app.tar.gz; do
             sha256sum --check "$name.sha256"
           done
       - uses: softprops/action-gh-release@v2
         with:
+          draft: true
           name: Bayan ${{ github.ref_name }}
           files: packages-out/*
           fail_on_unmatched_files: true
           body: |
             macOS (Apple Silicon and Intel), Windows x64 (NSIS installer), and Debian/Ubuntu amd64 packages. SHA-256 checksums are included. The macOS and Windows builds are not signed with a developer certificate; macOS builds are not notarized.
+
+            macOS and Windows can check for signed updates from inside Bayan. Linux DEB updates are installed from this release page.
 
             Known limitations: history storage and snapshot import are not integrated; some WMA/ASF files cannot be opened; real microphone and system capture, Persian recognition, native WebKit controls, and Windows/Linux installer behavior have not been fully verified. Caption delivery may stall. FFmpeg fallback restrictions reduce exposure to reference formats but are not a filesystem sandbox. The dependency and model license/provenance audit remains incomplete; see docs/LICENSE_AUDIT.md in the source.

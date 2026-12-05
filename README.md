@@ -1,70 +1,51 @@
 # Bayan
 
-[راهنمای فارسی](README.fa.md) · [Download desktop packages](https://github.com/WhoisGray/sttban/releases/latest)
+[فارسی](README.fa.md) · [Desktop releases](https://github.com/WhoisGray/Bayan/releases)
 
-Bayan is a desktop speech-to-text application in development for Persian and English. It uses the [TinyASR](https://github.com/dkaraush/tinyasr) Zipformer engine directly from Rust, with a Tauri 2 desktop shell and a React interface. The goal is local transcription without an account or cloud service.
+Bayan turns Persian and English speech into text on your computer. Open a recording, click a word to hear it in context, and export the corrected transcript as subtitles. For meetings, a floating caption window follows speech from your system audio. Speech recognition runs locally with TinyASR.
 
-**Development status:** this is not yet a verified release. Microphone capture and file transcription are connected to the native worker, and the macOS bundle configuration includes the Persian-English and VAD models. An English speech fixture passed through the native worker. On the development Mac, the installed app opened and a file selected in its interface produced a transcript. Physical microphone capture has not been tested. See [PROGRESS.md](PROGRESS.md), [TASKS.md](TASKS.md), and [known limitations](docs/KNOWN_LIMITATIONS.md) for the latest verified state.
+![English browser preview of the Bayan desktop workspace](docs/screenshots/bayan-en.png)
 
-Choose **Frosted** or **Clear** under **Settings → Home glass**.
+## From recording to subtitles
 
-![Bayan running on macOS](docs/screenshots/sttban-macos.png)
+1. Open **File transcription** and choose an audio or video file. Playback becomes available as the file is decoded. For microphone input, open **Live transcription**.
+2. In **Transcript editor**, click a word to play the available audio from its estimated start. Double-click to correct it. Bayan keeps the original words and timings so you can compare them with your edits.
+3. Choose the original, normalized Persian, or edited text. Export SRT or WebVTT for subtitles, TXT or Markdown for reading, or JSON, CSV, or TSV for further processing.
 
-## Playback and meeting captions
+The interface supports both reading directions and includes eight Persian fonts. For recurring names or terms, add replacements to the custom dictionary. Common formats including WAV, MP3, AAC/M4A and FLAC open directly. Opus may require a separate FFmpeg installation. If a WMA recording fails to open, convert it to WAV.
 
-Choose a recording in **File transcription**. Play, pause or seek anywhere in the decoded portion while the waveform and transcript grow. Selecting a timed word plays from that point.
+## Caption a meeting
 
-In **Live transcription**, choose a caption language under **System audio captions** and select **Open live captions**. Drag the title bar to move the window above your meeting, drag its edges to resize, or use the plus and minus buttons to change the text size. Closing the window stops capture. The default shows the original Persian or English speech. After capture ends, select **Save session text (TXT)** in the main window to keep the transcript before starting another session.
+Open **Live transcription → System audio captions → Open live captions**. Leave the language on original speech for live transcription. Resize the floating window or use **+** and **−** to adjust the text. Closing the window stops capture. Save the session text in the main window before starting the next session.
 
-For translated captions, run [Ollama](https://ollama.com/) on this computer, install its model once with `ollama pull gemma3:4b`, and select Persian or English. Start the Ollama app or run `ollama serve` if the local service is stopped. Bayan sends caption text to the local service using `curl` and keeps showing the original while the translation is generated. Translation speed depends on the device.
+| System | System audio input |
+| --- | --- |
+| macOS 13 or later | Allow Bayan under **Privacy & Security → Screen & System Audio Recording**. |
+| Windows | Bayan uses the default WASAPI output device. |
+| Linux | Use a PulseAudio or PipeWire-Pulse output monitor with `parec` installed. On Debian and Ubuntu, install `pulseaudio-utils`. |
 
-System audio uses ScreenCaptureKit on macOS 13 or later (allow Bayan under **Privacy & Security → Screen & System Audio Recording**), the default WASAPI output on Windows, and the default PulseAudio/PipeWire-Pulse monitor on Linux (`parec`, provided by `pulseaudio-utils` on Debian/Ubuntu). On Linux, the compositor controls whether a window can stay above other apps. These changes are in the source tree after v0.1.1.
+For optional caption translation, run [Ollama](https://ollama.com/) locally, download the model once with `ollama pull gemma3:4b`, then select Persian or English as the caption language. Bayan displays the original speech while the translation is being generated.
 
-## Development
+## Update Bayan
 
-Build prerequisites are Node.js, Rust, and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/). On macOS these include Xcode or the Xcode command-line tools. The Node and Rust toolchains are needed to build from source, not to use a packaged application.
+On macOS and Windows, Bayan checks for updates when it opens. You can also check from **About**. When a new version is available, download it, save any transcript you want to keep, then choose **Install and restart**. On Linux, download and install the new DEB from the releases page.
 
-The TinyASR source must be available in `vendor/tinyasr` at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. Its `models/en-fa.tzf.gz` and `models/silero_vad.onnx.gz` files are configured as bundled recognition and voice-activity models. The application checks each compressed file against its pinned SHA-256 before loading it. The model files and source carry upstream license obligations; do not substitute an unverified download.
+## Build from source
 
-From the repository root:
+Install Node.js 22, Rust, and the [Tauri 2 prerequisites for your platform](https://v2.tauri.app/start/prerequisites/). From the repository root, fetch the pinned engine and its models, install dependencies, and start the desktop app.
 
 ```sh
+git submodule update --init --recursive
 npm ci
-npm test
-npm run build
-cargo test --manifest-path crates/asr-native/Cargo.toml
-cargo test --manifest-path crates/audio-processing/Cargo.toml
-cargo test --manifest-path crates/file-audio/Cargo.toml
 npm run tauri -- dev
 ```
 
-The frontend, native worker, microphone processing, and file decoding tests exercise different components. A successful build or test run alone does not establish speech accuracy or a working packaged application.
+Run `npm test` for the frontend suite and `cargo test --locked --manifest-path crates/asr-native/Cargo.toml` for the native worker. On macOS, `npm run tauri -- build --bundles app` creates the app under `apps/desktop/src-tauri/target/release/bundle/macos/`.
 
-To build a macOS app bundle on a compatible macOS host:
+## Project status
 
-```sh
-npm run tauri -- build --bundles app
-```
+An Apple Silicon build has been installed locally, and the desktop file workflow has produced a transcript and saved subtitles. Physical microphone capture, Windows and Linux installation, and release-wide network behavior still need verification. Word times are estimates. Review names and the start of each recording, where a Persian speech sample showed recognition errors. See the [known limitations](docs/KNOWN_LIMITATIONS.md), [speech checks](docs/REAL_SPEECH_SMOKE.md), and [development log](PROGRESS.md).
 
-The bundle is written beneath `apps/desktop/src-tauri/target/release/bundle/macos/`. An Apple Silicon build measured 44.51 MiB, was locally ad-hoc signed, and was installed as `/Applications/SttBan.app` on the development Mac. These are observations from one build, not guarantees for other machines. Developer ID signing and Apple notarization have not been performed.
+## Engine and license
 
-## Languages, fonts and audio formats
-
-The interface is available in Persian and English; the switch is in Settings and also changes the reading direction. Eight Persian fonts (Vazirmatn, Estedad, Sahel, Shabnam, Samim, Parastoo, Gandom and Noto Naskh Arabic) are bundled and work offline. Each transcript segment is checked on its own: Arabic-script text is shown right to left in the chosen Persian font, and other text left to right in Inter.
-
-WAV, MP3, AAC/M4A, FLAC, Ogg Vorbis, CAF and AIFF (and MP4/MOV/MKV/WebM containers holding them) are decoded in the application. Opus and other formats are converted by [ffmpeg](https://ffmpeg.org) when it is installed (for example `brew install ffmpeg`); conversion streams into recognition, so there is no temporary file and no waiting for the whole file. The application does not bundle ffmpeg yet.
-
-## Privacy and scope
-
-Bayan is intended to run recognition locally after the required models are available. Network access is needed for development dependencies and fetching source; the complete application network behavior still needs release verification. Current upstream word times are estimates derived from recognition and VAD, not forced-alignment ground truth. A Persian test clip omitted its beginning and contained a spelling error; those errors also occurred with the upstream decoder. Persian-English word-level code-switching has not been established by the current tests.
-
-The standalone WASM web build, complete upstream feature parity, long-file behavior, accuracy benchmarks, and other platform packages remain work in progress. See [feature parity](docs/FEATURE_PARITY.md) and [architecture](docs/ARCHITECTURE.md).
-
-## CI and artifacts
-
-The v0.1.1 release workflow packaged only macOS. The updated workflow builds macOS ZIPs for Apple Silicon and Intel, a Windows x64 NSIS installer, and an amd64 Debian package. Pushes to `main` and manual runs upload artifacts to Actions. Pushing a `v*` tag publishes all four packages and their SHA-256 checksums together after all package jobs succeed. The Windows and Linux installers still need a hosted build and installation test.
-
-
-## Attribution and license
-
-Bayan is maintained by [whoisgray](https://github.com/whoisgray). It incorporates [TinyASR](https://github.com/dkaraush/tinyasr) at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. TinyASR and its models are GPL-3.0-or-later; see [LICENSE](LICENSE) and the preliminary [license audit](docs/LICENSE_AUDIT.md) for the upstream and third-party notices. The dependency and distribution audit is not complete.
+Bayan is maintained by [WhoisGray](https://github.com/WhoisGray). It includes [TinyASR at commit `5144cc9`](https://github.com/dkaraush/tinyasr/tree/5144cc9dc6251fc6f451d59f3431e1664ab07fc3) and checks the bundled Persian–English recognition and voice activity models against their pinned SHA-256 hashes. TinyASR and its models are licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and the [third-party license review](docs/LICENSE_AUDIT.md).

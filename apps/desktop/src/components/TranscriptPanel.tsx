@@ -23,6 +23,9 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
     follower.current = next
     return () => { next.dispose(); follower.current = null }
   }, [])
+  const onWordMount = useCallback((word: HTMLSpanElement | null) => {
+    if (word && panel.current && active.value) word.dataset.wordArrival = ''
+  }, [])
   const followPlayback = useCallback((element: HTMLElement) => follower.current?.followPlayback(element), [])
   useLayoutEffect(() => {
     if (!hasTranscript.value) follower.current?.reset()
@@ -48,7 +51,7 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
     {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}
     {!hasTranscript.value ? <div className="empty"><div className="empty-icon"><AudioLines size={28} strokeWidth={1.5} /></div><h3>{t('empty_title')}</h3><p>{emptyText}</p></div>
       : <div className="segments" aria-live="polite" style={{ fontSize: settings.fontSize + 'px' }}>
-        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} partial={index >= committed.value.length} />)}
+        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={index >= committed.value.length} />)}
       </div>}
     {!!notice.value && <p className="notice" role="status">{notice.value}</p>}
   </section>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Bayan",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "identifier": "com.whoisgray.sttban",
   "build": {
     "beforeDevCommand": "npm --prefix ../.. run dev",
@@ -54,6 +54,15 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcyOTQzMDVCRjdGRjE4M0YKUldRL0dQLzNXekNVY29BLzYzUm8vZ2Mya0EwU3BlNzRoTGxkYyttVldIeXJwWHk1KzNlaEd3SW0K",
+      "endpoints": [
+        "https://github.com/WhoisGray/Bayan/releases/latest/download/latest.json"
+      ]
     }
   }
 }

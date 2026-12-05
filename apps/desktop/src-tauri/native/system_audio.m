@@ -50,7 +50,7 @@ API_AVAILABLE(macos(13.0))
         dispatch_async(self->lifecycle, ^{
             if (self->closed) return;
             if (!content.displays.count) {
-                [self report:error.localizedDescription ?: @"Allow Screen & System Audio Recording for SttBan in System Settings."];
+                [self report:error.localizedDescription ?: @"Allow Screen & System Audio Recording for Bayan in System Settings."];
                 return;
             }
             SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:content.displays.firstObject excludingWindows:@[]];

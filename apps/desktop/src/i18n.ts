@@ -4,6 +4,11 @@ import { settings } from './store'
 export type Locale = 'fa' | 'en'
 
 const en = {
+  update_check: 'Check for updates', update_checking: 'Checking for updates…', update_current: 'Bayan is up to date.',
+  update_available: 'Update available', update_download: 'Download update', update_downloading: 'Downloading update…',
+  update_ready: 'Ready to install', update_install: 'Install and restart', update_installing: 'Installing update…',
+  update_installed: 'Update installed.', update_restart: 'Restart Bayan', update_failed: 'Could not update Bayan. Open About to try again.',
+  update_restart_warning: 'Installing restarts Bayan and clears the current session. Continue?',
   appName: 'Bayan',
   tagline: 'Offline transcription',
   nav_home: 'Home', nav_live: 'Live transcription', nav_files: 'File transcription', nav_editor: 'Transcript editor',
@@ -83,6 +88,11 @@ const en = {
 export type Key = keyof typeof en
 
 const fa: Record<Key, string> = {
+  update_check: 'بررسی به‌روزرسانی', update_checking: 'در حال بررسی به‌روزرسانی…', update_current: 'بیان به‌روز است.',
+  update_available: 'نسخهٔ تازه آمادهٔ دانلود است', update_download: 'دانلود به‌روزرسانی', update_downloading: 'در حال دانلود…',
+  update_ready: 'آمادهٔ نصب', update_install: 'نصب و اجرای دوباره', update_installing: 'در حال نصب به‌روزرسانی…',
+  update_installed: 'به‌روزرسانی نصب شد.', update_restart: 'اجرای دوبارهٔ بیان', update_failed: 'به‌روزرسانی انجام نشد. در بخش «درباره» دوباره تلاش کنید.',
+  update_restart_warning: 'با نصب به‌روزرسانی، بیان دوباره اجرا می‌شود و نشست فعلی پاک می‌شود. ادامه می‌دهید؟',
   appName: 'بیان',
   tagline: 'تبدیل گفتار آفلاین',
   nav_home: 'صفحه اصلی', nav_live: 'تبدیل زنده گفتار', nav_files: 'تبدیل فایل به متن', nav_editor: 'ویرایشگر متن',

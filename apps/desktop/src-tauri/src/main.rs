@@ -417,6 +417,8 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
 }
 fn main() {
     tauri::Builder::default().manage(Controller::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }

@@ -6,6 +6,7 @@ import { t, statusMessage, stateLabel, formatNumber } from './i18n'
 import { active, ffmpeg, runtime, start, status, stop, view, type View } from './store'
 import { useStoreRevision } from './react-store'
 import { version } from '../../../package.json'
+import DesktopUpdate from './components/DesktopUpdate'
 import brand from '../src-tauri/icons/128x128.png'
 
 const Home = lazy(() => import('./views/HomeReact'))
@@ -41,8 +42,8 @@ export default function App() {
   useEffect(() => { void start(); return stop }, [])
   useEffect(() => { main.current?.scrollTo(0, 0) }, [selected])
   return <div className="studio-shell"><aside className="studio-sidebar">
-    <div className="brand"><img src={brand} width="46" height="46" alt="" /><div><strong>{t('appName')}</strong><small>{t('tagline')}</small></div></div>
+    <div className="brand"><img src={brand} width="46" height="46" alt="" /><div><strong>{t('appName')}</strong><small>{t('tagline')} · <bdi dir="ltr">v{version}</bdi></small></div></div>
     <nav aria-label={t('nav_label')}>{items.map(item => <button key={item.id} type="button" className={`${selected === item.id ? 'active' : ''} ${item.id === 'settings' ? 'utility' : ''}`} aria-current={selected === item.id ? 'page' : undefined} aria-label={t(item.label)} title={t(item.label)} onClick={() => { view.value = item.id }}><item.icon size={19} strokeWidth={1.75} /><span>{t(item.label)}</span></button>)}</nav>
     <div className="studio-status" role="status" title={statusMessage(status.value) || stateLabel(status.value.state)}><i className={`${status.value.state === 'recording' ? 'recording' : ''} ${active.value ? 'busy' : ''} ${status.value.state === 'error' ? 'error' : ''}`} /><span>{stateLabel(status.value.state)}</span></div>
-  </aside><main ref={main} className="main"><Suspense fallback={null}><Screen /></Suspense></main></div>
+  </aside><main ref={main} className="main"><DesktopUpdate showControls={selected === 'about'} /><Suspense fallback={null}><Screen /></Suspense></main></div>
 }

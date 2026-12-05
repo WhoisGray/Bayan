@@ -1,6 +1,6 @@
 [package]
 name = "sttban"
-version = "0.2.4"
+version = "0.2.5"
 edition = "2021"
 license = "GPL-3.0-or-later"
 authors = ["whoisgray"]
@@ -18,3 +18,5 @@ audio-processing = { path = "../../../crates/audio-processing" }
 sttban-file-audio = { path = "../../../crates/file-audio" }
 rfd = "0.15"
 tempfile = "3"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"

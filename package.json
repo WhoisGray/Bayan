@@ -1,7 +1,7 @@
 {
   "name": "bayan",
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "scripts": {
     "dev": "vite --config apps/desktop/vite.config.ts",
@@ -16,6 +16,8 @@
     "@fontsource-variable/vazirmatn": "^5.3.0",
     "@fontsource/noto-naskh-arabic": "^5.3.0",
     "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "gandom-font": "^0.8.0",
     "glisse": "^1.0.2",
     "lucide-react": "^1.87.0",

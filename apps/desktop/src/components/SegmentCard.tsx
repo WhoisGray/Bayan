@@ -7,8 +7,8 @@ import { clock } from '../format'
 import { t } from '../i18n'
 import { wordBoundaryKey } from '../playback-position'
 
-export interface SegmentCardProps { text?: string; segment?: DisplaySegment; startMs?: number; endMs?: number; partial?: boolean; showTime?: boolean; index?: number; onPlaybackFollow?: (element: HTMLElement) => void }
-function SegmentCard({ text, segment, startMs, endMs, partial, showTime, index, onPlaybackFollow }: SegmentCardProps) {
+export interface SegmentCardProps { text?: string; segment?: DisplaySegment; startMs?: number; endMs?: number; partial?: boolean; showTime?: boolean; index?: number; onWordMount?: (word: HTMLSpanElement | null) => void; onPlaybackFollow?: (element: HTMLElement) => void }
+function SegmentCard({ text, segment, startMs, endMs, partial, showTime, index, onPlaybackFollow, onWordMount }: SegmentCardProps) {
   const displayEnd = segment?.units.reduce((end, unit) => Math.max(end, unit.endMs), endMs ?? 0) ?? endMs
   useStoreSelector(() => {
     const current = startMs !== undefined && displayEnd !== undefined && isPlayingAt(startMs, displayEnd)
@@ -32,7 +32,20 @@ function SegmentCard({ text, segment, startMs, endMs, partial, showTime, index, 
         : <span className="mono" dir="ltr">{clock(startMs)}{endMs !== undefined && ` – ${clock(endMs)}`}</span>}
     </header>}
     <p className="seg-text" dir={profile.direction} lang={profile.persian ? 'fa' : 'en'}>
-      {seekable ? segment?.units.map((unit, i) => <Fragment key={unit.id}>{i && !unit.join ? ' ' : ''}<span role="button" tabIndex={0} className={`spoken${isPlayingAt(unit.startMs, unit.endMs) ? ' now' : ''}${audio.time * 1000 >= unit.endMs && current ? ' past' : ''}`} onClick={() => seek(unit.startMs / 1000, true)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); seek(unit.startMs / 1000, true) } }}>{unit.text}</span></Fragment>) : displayed}
+      {segment ? segment.units.map((unit, i) => <Fragment key={unit.id}>
+        {i > 0 && !unit.join ? ' ' : ''}
+        <span ref={onWordMount}
+          role={seekable ? 'button' : undefined} tabIndex={seekable ? 0 : undefined}
+          className={seekable ? `spoken${isPlayingAt(unit.startMs, unit.endMs) ? ' now' : ''}${audio.time * 1000 >= unit.endMs && current ? ' past' : ''}` : undefined}
+          onClick={seekable ? () => seek(unit.startMs / 1000, true) : undefined}
+          onKeyDown={seekable ? event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              seek(unit.startMs / 1000, true)
+            }
+          } : undefined}
+        >{unit.text}</span>
+      </Fragment>) : displayed}
     </p>
   </article>
 }

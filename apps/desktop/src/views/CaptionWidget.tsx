@@ -24,6 +24,12 @@ export function captionTranslationTarget(state: CaptionState | undefined): 'orig
   return (original.match(/\p{L}/gu) ?? []).every(letter => script.test(letter)) ? 'original' : target
 }
 
+function CaptionWords({ text }: { text: string }) {
+  return text.split(/(\s+)/u).map((part, index) => index % 2 || !part
+    ? part
+    : <span key={`${index}:${part}`} data-word-arrival="">{part}</span>)
+}
+
 export default function CaptionWidget() {
   const [state, setState] = useState<CaptionState>()
   const [size, setSize] = useState(() => Math.max(14, Math.min(40, Number(localStorage.getItem('sttban.caption.size')) || 21)))
@@ -100,8 +106,8 @@ export default function CaptionWidget() {
       </div>
     </header>
     <div ref={scroll} className="caption-body" style={{ fontSize: size + 'px' }}>
-      {original ? <p dir="auto" className={translated && target !== 'original' ? 'secondary' : undefined}>{original}</p> : <p className="caption-placeholder">{state?.status.state === 'recording' ? t('caption_wait') : t('caption_connect')}</p>}
-      {translated && target !== 'original' && <p dir={target === 'fa' ? 'rtl' : 'ltr'} aria-live="polite">{translated}</p>}
+      {original ? <p dir="auto" className={translated && target !== 'original' ? 'secondary' : undefined}><CaptionWords text={original} /></p> : <p className="caption-placeholder">{state?.status.state === 'recording' ? t('caption_wait') : t('caption_connect')}</p>}
+      {translated && target !== 'original' && <p dir={target === 'fa' ? 'rtl' : 'ltr'} aria-live="polite"><CaptionWords text={translated} /></p>}
       {busy && !translated && translationTarget !== 'original' && <small>{t('caption_translation')}</small>}
       {failure && <div className="translation-error" role="status">{t(failure)}
         <Button onClick={() => setRetry(value => value + 1)}>{t('caption_retry')}</Button>
