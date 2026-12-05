@@ -53,18 +53,18 @@ jobs:
           mkdir -p packages-out
           case "$RUNNER_OS" in
             macOS)
-              name="SttBan-$PLATFORM-unsigned.zip"
-              test -s "$root/macos/SttBan.app/Contents/Resources/icon.icns"
-              codesign --force --sign - "$root/macos/SttBan.app"
-              codesign --verify --strict --deep "$root/macos/SttBan.app"
-              ditto -c -k --sequesterRsrc --keepParent "$root/macos/SttBan.app" "packages-out/$name"
+              name="Bayan-$PLATFORM-unsigned.zip"
+              test -s "$root/macos/Bayan.app/Contents/Resources/icon.icns"
+              codesign --force --sign - "$root/macos/Bayan.app"
+              codesign --verify --strict --deep "$root/macos/Bayan.app"
+              ditto -c -k --sequesterRsrc --keepParent "$root/macos/Bayan.app" "packages-out/$name"
               ;;
             Windows)
-              name="SttBan-$PLATFORM-setup.exe"
+              name="Bayan-$PLATFORM-setup.exe"
               cp "$root"/nsis/*.exe "packages-out/$name"
               ;;
             Linux)
-              name="SttBan-$PLATFORM.deb"
+              name="Bayan-$PLATFORM.deb"
               cp "$root"/deb/*.deb "packages-out/$name"
               dpkg-deb --info "packages-out/$name"
               ;;
@@ -78,7 +78,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: SttBan-${{ matrix.platform }}
+          name: Bayan-${{ matrix.platform }}
           path: packages-out/*
           if-no-files-found: error
 
@@ -91,19 +91,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: SttBan-*
+          pattern: Bayan-*
           path: packages-out
           merge-multiple: true
       - name: Verify release set
         working-directory: packages-out
         run: |
-          for name in SttBan-macos-arm64-unsigned.zip SttBan-macos-x64-unsigned.zip SttBan-windows-x64-setup.exe SttBan-linux-amd64.deb; do
+          for name in Bayan-macos-arm64-unsigned.zip Bayan-macos-x64-unsigned.zip Bayan-windows-x64-setup.exe Bayan-linux-amd64.deb; do
             sha256sum --check "$name.sha256"
           done
       - uses: softprops/action-gh-release@v2
         with:
-          name: SttBan ${{ github.ref_name }}
+          name: Bayan ${{ github.ref_name }}
           files: packages-out/*
           fail_on_unmatched_files: true
           body: |
-            macOS (Apple Silicon and Intel), Windows x64 (NSIS installer), and Debian/Ubuntu amd64 packages. SHA-256 checksums are included. The macOS and Windows builds are not signed with a developer certificate.
+            macOS (Apple Silicon and Intel), Windows x64 (NSIS installer), and Debian/Ubuntu amd64 packages. SHA-256 checksums are included. The macOS and Windows builds are not signed with a developer certificate; macOS builds are not notarized.
+
+            Known limitations: history storage and snapshot import are not integrated; some WMA/ASF files cannot be opened; real microphone and system capture, Persian recognition, native WebKit controls, and Windows/Linux installer behavior have not been fully verified. Caption delivery may stall. FFmpeg fallback restrictions reduce exposure to reference formats but are not a filesystem sandbox. The dependency and model license/provenance audit remains incomplete; see docs/LICENSE_AUDIT.md in the source.

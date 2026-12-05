@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: dkaraush/tinyasr
-          ref: e034289132667fa8e87dd8d474a4dc59d447b2dc
+          ref: 5144cc9dc6251fc6f451d59f3431e1664ab07fc3
           path: vendor/tinyasr
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: dkaraush/tinyasr
-          ref: e034289132667fa8e87dd8d474a4dc59d447b2dc
+          ref: 5144cc9dc6251fc6f451d59f3431e1664ab07fc3
           path: vendor/tinyasr
       - uses: actions/setup-node@v4
         with:

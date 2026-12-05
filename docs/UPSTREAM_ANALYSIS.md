@@ -1,8 +1,19 @@
 # Upstream analysis
 
-Upstream: <https://github.com/dkaraush/tinyasr>. Vendored revision: `e034289132667fa8e87dd8d474a4dc59d447b2dc`, verified with `git rev-parse HEAD` on 2026-11-30.
+Upstream: <https://github.com/dkaraush/tinyasr>. On 2026-12-04, `git submodule status` and `git rev-parse HEAD` identified the local pinned checkout as `5144cc9dc6251fc6f451d59f3431e1664ab07fc3` (clean submodule). This identifies the project's pin, not the latest remote upstream revision; no remote freshness check was performed.
 
-This is a preliminary audit, not a comprehensive line-by-line source audit. The checked-out native header, Rust entry points, preprocessing, VAD, kernels, file mode, text handling, web frontend, manifest and upstream license declarations were inspected.
+## Limited current-revision review (2026-12-04)
+
+- The current [header](../vendor/tinyasr/include/tinyasr.h#L20-L30) declares API/model version 7, TZF1–TZF7 and Silero VAD v5 or v6, including optional TZF7 VAD thresholds. This supersedes the version 6/v5-only statements in the historical review below. The current [VAD source](../vendor/tinyasr/src/vad.rs#L1-L15) identifies 512-sample chunks.
+- The [header](../vendor/tinyasr/include/tinyasr.h#L107-L133) still documents append-only commits, replacement partials, language and end-of-utterance events, and a recorded-file API that copies PCM. The [web source](../vendor/tinyasr/web/index.html#L67) sets beam width 1; [separate tinylid integration](../vendor/tinyasr/web/index.html#L195-L214) and [browser resampling](../vendor/tinyasr/web/index.html#L687) are present. These are source observations, not execution or accuracy tests.
+- SHA-256 of current compressed checkout artifacts, independently computed on 2026-12-04: `en-fa.tzf.gz` = `026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411`; `silero_vad.onnx.gz` = `4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`. They match the application's [pinned constants](../crates/asr-native/src/lib.rs#L18-L19). The ASR hash matches the historical artifact; the VAD hash does not. Hash equality identifies bytes, not provenance, licensing compliance or runtime behavior.
+- The current [README license declaration](../vendor/tinyasr/README.md#L54-L58) and [manifest](../vendor/tinyasr/Cargo.toml#L1-L5) were checked; see [license notes](LICENSE_AUDIT.md).
+
+This targeted comparison is not a comprehensive source, security, model, dependency or license audit; no inference, performance, package or release verification was performed. Differences outside the observations above remain unreviewed.
+
+## Historical review: `e034289132667fa8e87dd8d474a4dc59d447b2dc` (2026-11-30)
+
+Everything below records the earlier checkout and is not a statement about the current revision unless separately reconfirmed above. This was a preliminary audit, not a comprehensive line-by-line source audit. The native header, Rust entry points, preprocessing, VAD, kernels, file mode, text handling, web frontend, manifest and upstream license declarations were inspected at that time.
 
 ## Native API
 

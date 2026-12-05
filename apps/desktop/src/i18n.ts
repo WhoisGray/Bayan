@@ -1,10 +1,10 @@
-import { computed } from 'vue'
+import { computed } from './react-store'
 import { settings } from './store'
 
 export type Locale = 'fa' | 'en'
 
 const en = {
-  appName: 'SttBan',
+  appName: 'Bayan',
   tagline: 'Offline transcription',
   nav_home: 'Home', nav_live: 'Live transcription', nav_files: 'File transcription', nav_editor: 'Transcript editor',
   nav_settings: 'Settings', nav_about: 'About', nav_label: 'Workspace',
@@ -14,7 +14,7 @@ const en = {
   code_recording: 'Recording', code_transcribing_file: 'Transcribing the file', code_transcribing_ffmpeg: 'Converting with ffmpeg and transcribing at the same time',
   code_finalizing: 'Finalizing the transcript', code_done: 'Done', code_cancelled: 'Cancelled', code_stopped_unexpectedly: 'Recognition stopped unexpectedly',
   error_prefix: 'Could not finish',
-  desktop_only: 'Open the SttBan desktop app to use transcription.',
+  desktop_only: 'Open the Bayan desktop app to use transcription.',
 
   home_title: 'Workspace', home_studio: 'Transcription studio',
   home_intro: 'Turn meetings and recordings into Persian and English transcripts.',
@@ -36,21 +36,26 @@ const en = {
   caption_original: 'Original speech', caption_wait: 'Waiting for speech…', caption_connect: 'Opening system audio…',
   caption_smaller: 'Smaller text', caption_larger: 'Larger text', caption_translation: 'Translating…',
   caption_setup: 'Translation uses the local Ollama model gemma3:4b.',
+  caption_publish_failed: 'Could not update the caption window, or the update is taking too long. Its text may be out of date. Retry queues the latest update until any ongoing request finishes; it cannot cancel a stuck request. If it never finishes, restart Bayan.', caption_publish_retry: 'Retry caption update',
   caption_service_offline: 'Can’t reach Ollama. Open Ollama on this device, then retry.',
   caption_model_missing: 'Ollama is running. Download the caption model with ollama pull gemma3:4b, then retry.',
   caption_timed_out: 'Ollama took too long to translate this caption. Retry when the model is ready.',
-  caption_client_missing: 'SttBan needs curl to connect to Ollama. Install curl and retry.',
+  caption_client_missing: 'Bayan needs curl to connect to Ollama. Install curl and retry.',
   caption_request_failed: 'Ollama could not return a translation. Check its status and retry.',
   caption_use_original: 'Use original speech',
   caption_retry: 'Retry translation', code_starting_system: 'Opening system output', code_system_audio: 'Listening to system output',
   live_intro: 'Record speech and follow the transcript as it unfolds.', live_mic: 'Microphone',
   files_intro: 'Transcribe an audio or video file from your device.', files_title: 'Audio or video file',
   files_choose: 'Choose a file', files_drop_title: 'Choose an audio or video file', files_drop_note: 'The conversion and the transcription run together, so long files start producing text right away.',
-  files_working: 'Working on your file…', files_ffmpeg_missing: 'ffmpeg was not found. Opus (also inside WebM, MKV or Ogg) and some other formats need it; WAV, MP3, AAC/M4A, FLAC, Ogg Vorbis and more open without it.',
-  files_ffmpeg_ready: 'ffmpeg is available, so Opus and other formats can be converted automatically.',
+  files_working: 'Working on your file…', files_ffmpeg_missing: 'ffmpeg was not found. Files requiring fallback conversion cannot be opened; direct decoding may still work.',
+  files_ffmpeg_ready: 'ffmpeg is available for fallback conversion when direct decoding fails.',
+  files_ffmpeg_limit: 'The ffmpeg fallback accepts only the ogg, matroska and ac3 demuxers. Other files may work with direct decoding, but a file extension or an available ffmpeg does not guarantee support. This restriction is not a complete security boundary.',
+  files_wma_notice: 'Some WMA files may not open: the ffmpeg fallback currently excludes ASF, a container used by some WMA files. Direct decoding may still work. If your file fails, try converting it separately to another format.',
+  files_wma_error: 'This WMA file could not be processed. The ASF restriction may be a factor, but the error may have another cause. Try converting the file separately to another format.',
   lang_label: 'Recognition language', lang_auto: 'Persian and English', lang_fa: 'Persian', lang_en: 'English',
   start_recording: 'Start recording', stop_recording: 'Stop recording', cancel: 'Cancel',
   save_session_text: 'Save session text (TXT)',
+  export_snapshot: 'Session snapshot (JSON)', export_snapshot_note: 'Private text snapshot: original, edits and projections of committed words, plus separate provisional words. Times are estimates. No audio; not a restorable project. Maximum 64 MiB of UTF-8.',
   transcript: 'Transcript', timestamps: 'Timestamps', copy: 'Copy', clear: 'Clear', export: 'Export', copied: 'Copied to the clipboard.',
   copy_failed: 'Could not copy. Select the text and copy it manually.', saved: 'File saved.', save_failed: 'Could not save the file.',
   empty_title: 'Your transcript will appear here', empty_live: 'Start a recording and speak into your microphone.', empty_file: 'Choose a file to begin.',
@@ -59,6 +64,7 @@ const en = {
 
   editor_title: 'Transcript editor', editor_intro: 'Double-click a word, or press Enter on it, to correct it; when the audio is available a single click plays from that word. The original text and its timing are kept.',
   editor_empty: 'There is no transcript to edit yet. Record speech or open a file first.',
+  editor_search: 'Search transcript', editor_search_previous: 'Previous result', editor_search_next: 'Next result', editor_search_none: 'No matching segments', editor_search_of: 'of', editor_search_results: 'matching segments',
   editor_version: 'Text to export', version_original: 'Original', version_normalized: 'Normalized Persian', version_edited: 'With my edits',
   editor_edited: 'Edited words', editor_reset: 'Undo all edits', editor_edit_hint: 'Press Enter to save or Escape to cancel.', editor_word_hint: 'Click to play from here, double-click to edit',
   player_play: 'Play', player_pause: 'Pause', player_back: 'Back 5 seconds', player_forward: 'Forward 5 seconds', player_speed: 'Playback speed',
@@ -67,13 +73,14 @@ const en = {
   editor_needs_review: 'Edited word: its timing was not re-aligned.', editor_export_error: 'This transcript could not be exported:',
   normalized_note: 'Normalized Persian replaces Arabic ي and ك with Persian ی and ک. Nothing else is changed.',
 
+  glass_appearance: 'Home glass', glass_regular: 'Frosted', glass_clear: 'Clear',
   settings_title: 'Settings', settings_intro: 'Appearance and language. Changes apply immediately and are kept on this device.',
   settings_ui_language: 'Interface language', settings_ui_language_note: 'Switches the whole interface, including its reading direction.',
   settings_font: 'Persian font', settings_font_note: 'Used automatically for Persian text, in the interface and in transcripts. English text keeps its own font.',
   settings_size: 'Transcript text size', settings_preview: 'Preview', preview_fa: 'سلام، این نمونه‌ای از متن فارسی است. ۱۲۳۴۵۶۷۸۹۰', preview_en: 'The quick brown fox jumps over the lazy dog. 1234567890',
   settings_auto_detect: 'Each transcript segment is checked on its own: Persian text is laid out right to left in the Persian font, and English text left to right.',
 
-  about_title: 'About SttBan', about_body: 'Local speech recognition with TinyASR. Built by whoisgray. Licensed under the GNU GPL.',
+  about_title: 'About Bayan', about_body: 'Local speech recognition with TinyASR. Built by whoisgray. Licensed under the GNU GPL.',
   about_os: 'Operating system', about_arch: 'Architecture', about_cores: 'Logical cores', about_ffmpeg: 'ffmpeg', about_fonts: 'Fonts',
   about_fonts_value: 'Vazirmatn, Estedad, Sahel, Shabnam, Samim, Parastoo, Gandom, Noto Naskh Arabic, Inter and JetBrains Mono (SIL Open Font License).',
 } as const
@@ -81,7 +88,7 @@ const en = {
 export type Key = keyof typeof en
 
 const fa: Record<Key, string> = {
-  appName: 'STTBan',
+  appName: 'بیان',
   tagline: 'تبدیل گفتار آفلاین',
   nav_home: 'صفحه اصلی', nav_live: 'تبدیل زنده گفتار', nav_files: 'تبدیل فایل صوتی', nav_editor: 'ویرایشگر متن',
   nav_settings: 'تنظیمات', nav_about: 'درباره', nav_label: 'فضای کار',
@@ -91,7 +98,7 @@ const fa: Record<Key, string> = {
   code_recording: 'در حال ضبط', code_transcribing_file: 'در حال تبدیل فایل به متن', code_transcribing_ffmpeg: 'تبدیل قالب با ffmpeg و تبدیل به متن همزمان انجام می‌شود',
   code_finalizing: 'در حال نهایی کردن متن', code_done: 'انجام شد', code_cancelled: 'لغو شد', code_stopped_unexpectedly: 'تشخیص گفتار ناگهان متوقف شد',
   error_prefix: 'کار کامل نشد',
-  desktop_only: 'برای تبدیل گفتار، برنامه دسکتاپ SttBan را باز کنید.',
+  desktop_only: 'برای تبدیل گفتار، برنامهٔ دسکتاپ بیان را باز کنید.',
 
   home_title: 'میز کار', home_studio: 'استودیوی گفتار',
   home_intro: 'گفت‌وگوی جلسه یا فایل ضبط‌شده را به متن فارسی و انگلیسی تبدیل کنید.',
@@ -113,6 +120,7 @@ const fa: Record<Key, string> = {
   caption_original: 'زبان اصلی گفتار', caption_wait: 'منتظر گفتار…', caption_connect: 'در حال باز کردن خروجی صدا…',
   caption_smaller: 'کوچک‌تر کردن متن', caption_larger: 'بزرگ‌تر کردن متن', caption_translation: 'در حال ترجمه…',
   caption_setup: 'ترجمه با مدل محلی gemma3:4b در Ollama انجام می‌شود.',
+  caption_publish_failed: 'به‌روزرسانی پنجرهٔ زیرنویس انجام نشد یا بیش از حد طول کشیده است. ممکن است متن آن قدیمی باشد. تلاش دوباره آخرین متن را تا پایان درخواست جاری در صف نگه می‌دارد و درخواست گیرکرده را لغو نمی‌کند. اگر درخواست هرگز تمام نشد، بیان را دوباره اجرا کنید.', caption_publish_retry: 'تلاش دوباره برای به‌روزرسانی زیرنویس',
   caption_service_offline: 'اتصال به Ollama برقرار نشد. آن را روی همین دستگاه اجرا کنید و دوباره تلاش کنید.',
   caption_model_missing: 'Ollama فعال است. مدل زیرنویس را با دستور ollama pull gemma3:4b بگیرید و دوباره تلاش کنید.',
   caption_timed_out: 'پاسخ Ollama طول کشید. بعد از آماده شدن مدل دوباره تلاش کنید.',
@@ -123,11 +131,15 @@ const fa: Record<Key, string> = {
   live_intro: 'گفتار را ضبط کنید و متن را همزمان با صحبت دنبال کنید.', live_mic: 'میکروفون',
   files_intro: 'یک فایل صوتی یا ویدیویی از دستگاه خود را به متن تبدیل کنید.', files_title: 'فایل صوتی یا ویدیویی',
   files_choose: 'انتخاب فایل', files_drop_title: 'یک فایل صوتی یا ویدیویی انتخاب کنید', files_drop_note: 'تبدیل قالب و تبدیل به متن همزمان انجام می‌شود؛ پس فایل‌های طولانی هم بلافاصله شروع به تولید متن می‌کنند.',
-  files_working: 'در حال پردازش فایل…', files_ffmpeg_missing: 'ffmpeg پیدا نشد. Opus (حتی داخل WebM، MKV یا Ogg) و چند قالب دیگر به آن نیاز دارند؛ WAV، MP3، AAC/M4A، FLAC، Ogg Vorbis و موارد دیگر بدون آن باز می‌شوند.',
-  files_ffmpeg_ready: 'ffmpeg در دسترس است؛ بنابراین Opus و قالب‌های دیگر خودکار تبدیل می‌شوند.',
+  files_working: 'در حال پردازش فایل…', files_ffmpeg_missing: 'ffmpeg پیدا نشد. فایل‌هایی که به تبدیل جایگزین نیاز دارند باز نمی‌شوند؛ رمزگشایی مستقیم ممکن است همچنان کار کند.',
+  files_ffmpeg_ready: 'ffmpeg برای تبدیل جایگزین در صورت شکست رمزگشایی مستقیم در دسترس است.',
+  files_ffmpeg_limit: 'مسیر جایگزین ffmpeg فقط demuxerهای ogg، matroska و ac3 را می‌پذیرد. فایل‌های دیگر ممکن است با رمزگشایی مستقیم باز شوند، اما پسوند فایل یا وجود ffmpeg پشتیبانی را تضمین نمی‌کند. این محدودیت مرز امنیتی کامل نیست.',
+  files_wma_notice: 'ممکن است بعضی فایل‌های WMA باز نشوند: مسیر جایگزین ffmpeg در حال حاضر ASF را که ظرف بعضی فایل‌های WMA است نمی‌پذیرد. رمزگشایی مستقیم ممکن است همچنان کار کند. اگر فایل باز نشد، آن را جداگانه به قالب دیگری تبدیل کنید.',
+  files_wma_error: 'پردازش این فایل WMA ممکن نشد. محدودیت ASF ممکن است مؤثر باشد، اما خطا می‌تواند علت دیگری داشته باشد. فایل را جداگانه به قالب دیگری تبدیل کنید.',
   lang_label: 'زبان تشخیص', lang_auto: 'فارسی و انگلیسی', lang_fa: 'فارسی', lang_en: 'انگلیسی',
   start_recording: 'شروع ضبط', stop_recording: 'توقف ضبط', cancel: 'لغو',
   save_session_text: 'ذخیرهٔ متن جلسه (TXT)',
+  export_snapshot: 'نمای متن جلسه (JSON)', export_snapshot_note: 'نمای متنی خصوصی شامل اصل، ویرایش‌ها و نسخه‌های نمایشی واژه‌های نهایی و نیز واژه‌های موقت به‌صورت جداگانه است. زمان‌ها تخمینی‌اند. صدا ندارد و پروژهٔ قابل بازیابی نیست. حداکثر ۶۴ میبی‌بایت UTF-8.',
   transcript: 'متن', timestamps: 'زمان‌ها', copy: 'کپی', clear: 'پاک کردن', export: 'خروجی', copied: 'در کلیپ‌بورد کپی شد.',
   copy_failed: 'کپی انجام نشد. متن را انتخاب کنید و دستی کپی کنید.', saved: 'فایل ذخیره شد.', save_failed: 'فایل ذخیره نشد.',
   empty_title: 'متن شما اینجا نمایش داده می‌شود', empty_live: 'ضبط را شروع کنید و در میکروفون صحبت کنید.', empty_file: 'برای شروع یک فایل انتخاب کنید.',
@@ -136,6 +148,7 @@ const fa: Record<Key, string> = {
 
   editor_title: 'ویرایشگر متن', editor_intro: 'برای اصلاح، روی کلمه دوبار کلیک کنید یا Enter بزنید؛ وقتی صدا در دسترس است، یک کلیک صدا را از همان کلمه پخش می‌کند. متن اصلی و زمان آن حفظ می‌شود.',
   editor_empty: 'هنوز متنی برای ویرایش وجود ندارد. ابتدا گفتار ضبط کنید یا یک فایل را باز کنید.',
+  editor_search: 'جست‌وجو در متن', editor_search_previous: 'نتیجهٔ قبلی', editor_search_next: 'نتیجهٔ بعدی', editor_search_none: 'بخشی پیدا نشد', editor_search_of: 'از', editor_search_results: 'بخش مطابق',
   editor_version: 'متنِ خروجی', version_original: 'اصلی', version_normalized: 'فارسی یکدست‌شده', version_edited: 'همراه با ویرایش‌های من',
   editor_edited: 'کلمه‌های ویرایش‌شده', editor_reset: 'بازگردانی همه ویرایش‌ها', editor_edit_hint: 'برای ذخیره Enter و برای انصراف Escape را بزنید.', editor_word_hint: 'کلیک: پخش از همین‌جا، دوبار کلیک: ویرایش',
   player_play: 'پخش', player_pause: 'توقف', player_back: '۵ ثانیه عقب', player_forward: '۵ ثانیه جلو', player_speed: 'سرعت پخش',
@@ -144,13 +157,14 @@ const fa: Record<Key, string> = {
   editor_needs_review: 'کلمه ویرایش‌شده؛ زمان آن دوباره هم‌تراز نشده است.', editor_export_error: 'گرفتن خروجی از این متن ممکن نشد:',
   normalized_note: 'در فارسی یکدست‌شده «ي» و «ك» عربی به «ی» و «ک» فارسی تبدیل می‌شوند. چیز دیگری تغییر نمی‌کند.',
 
+  glass_appearance: 'شیشهٔ صفحهٔ خانه', glass_regular: 'مات', glass_clear: 'شفاف',
   settings_title: 'تنظیمات', settings_intro: 'ظاهر و زبان برنامه. تغییرها بلافاصله اعمال و روی همین دستگاه نگه‌داری می‌شوند.',
   settings_ui_language: 'زبان رابط', settings_ui_language_note: 'کل رابط، از جمله جهت خواندن آن، تغییر می‌کند.',
   settings_font: 'فونت فارسی', settings_font_note: 'به‌صورت خودکار برای متن فارسی در رابط و در متن‌ها استفاده می‌شود. متن انگلیسی فونت خودش را نگه می‌دارد.',
   settings_size: 'اندازه متن', settings_preview: 'پیش‌نمایش', preview_fa: 'سلام، این نمونه‌ای از متن فارسی است. ۱۲۳۴۵۶۷۸۹۰', preview_en: 'The quick brown fox jumps over the lazy dog. 1234567890',
   settings_auto_detect: 'هر بخش از متن جداگانه بررسی می‌شود: متن فارسی راست‌به‌چپ و با فونت فارسی، و متن انگلیسی چپ‌به‌راست نمایش داده می‌شود.',
 
-  about_title: 'درباره STTBan', about_body: 'تشخیص گفتار محلی با TinyASR. ساخته‌شده توسط whoisgray. تحت مجوز GNU GPL.',
+  about_title: 'دربارهٔ بیان', about_body: 'تشخیص گفتار محلی با TinyASR. ساخته‌شده توسط whoisgray. تحت مجوز GNU GPL.',
   about_os: 'سیستم‌عامل', about_arch: 'معماری', about_cores: 'هسته‌های منطقی', about_ffmpeg: 'ffmpeg', about_fonts: 'فونت‌ها',
   about_fonts_value: 'وزیرمتن، استعداد، ساحل، شبنم، صمیم، پرستو، گندم، Noto Naskh Arabic، Inter و JetBrains Mono (مجوز SIL Open Font).',
 }

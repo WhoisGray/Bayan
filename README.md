@@ -1,12 +1,14 @@
-# SttBan
+# Bayan
 
 [راهنمای فارسی](README.fa.md) · [Download desktop packages](https://github.com/WhoisGray/sttban/releases/latest)
 
-SttBan is a desktop speech-to-text application in development for Persian and English. It uses the [TinyASR](https://github.com/dkaraush/tinyasr) Zipformer engine directly from Rust, with a Tauri 2 desktop shell and a Vue interface. The goal is local transcription without an account or cloud service.
+Bayan is a desktop speech-to-text application in development for Persian and English. It uses the [TinyASR](https://github.com/dkaraush/tinyasr) Zipformer engine directly from Rust, with a Tauri 2 desktop shell and a React interface. The goal is local transcription without an account or cloud service.
 
 **Development status:** this is not yet a verified release. Microphone capture and file transcription are connected to the native worker, and the macOS bundle configuration includes the Persian-English and VAD models. An English speech fixture passed through the native worker. On the development Mac, the installed app opened and a file selected in its interface produced a transcript. Physical microphone capture has not been tested. See [PROGRESS.md](PROGRESS.md), [TASKS.md](TASKS.md), and [known limitations](docs/KNOWN_LIMITATIONS.md) for the latest verified state.
 
-![SttBan running on macOS](docs/screenshots/sttban-macos.png)
+Choose **Frosted** or **Clear** under **Settings → Home glass**.
+
+![Bayan running on macOS](docs/screenshots/sttban-macos.png)
 
 ## Playback and meeting captions
 
@@ -14,9 +16,9 @@ Choose a recording in **File transcription**. Play, pause or seek anywhere in th
 
 In **Live transcription**, choose a caption language under **System audio captions** and select **Open live captions**. Drag the title bar to move the window above your meeting, drag its edges to resize, or use the plus and minus buttons to change the text size. Closing the window stops capture. The default shows the original Persian or English speech. After capture ends, select **Save session text (TXT)** in the main window to keep the transcript before starting another session.
 
-For translated captions, run [Ollama](https://ollama.com/) on this computer, install its model once with `ollama pull gemma3:4b`, and select Persian or English. Start the Ollama app or run `ollama serve` if the local service is stopped. SttBan sends caption text to the local service using `curl` and keeps showing the original while the translation is generated. Translation speed depends on the device.
+For translated captions, run [Ollama](https://ollama.com/) on this computer, install its model once with `ollama pull gemma3:4b`, and select Persian or English. Start the Ollama app or run `ollama serve` if the local service is stopped. Bayan sends caption text to the local service using `curl` and keeps showing the original while the translation is generated. Translation speed depends on the device.
 
-System audio uses ScreenCaptureKit on macOS 13 or later (allow SttBan under **Privacy & Security → Screen & System Audio Recording**), the default WASAPI output on Windows, and the default PulseAudio/PipeWire-Pulse monitor on Linux (`parec`, provided by `pulseaudio-utils` on Debian/Ubuntu). On Linux, the compositor controls whether a window can stay above other apps. These changes are in the source tree after v0.1.1.
+System audio uses ScreenCaptureKit on macOS 13 or later (allow Bayan under **Privacy & Security → Screen & System Audio Recording**), the default WASAPI output on Windows, and the default PulseAudio/PipeWire-Pulse monitor on Linux (`parec`, provided by `pulseaudio-utils` on Debian/Ubuntu). On Linux, the compositor controls whether a window can stay above other apps. These changes are in the source tree after v0.1.1.
 
 ## Development
 
@@ -54,7 +56,7 @@ WAV, MP3, AAC/M4A, FLAC, Ogg Vorbis, CAF and AIFF (and MP4/MOV/MKV/WebM containe
 
 ## Privacy and scope
 
-SttBan is intended to run recognition locally after the required models are available. Network access is needed for development dependencies and fetching source; the complete application network behavior still needs release verification. Current upstream word times are estimates derived from recognition and VAD, not forced-alignment ground truth. A Persian test clip omitted its beginning and contained a spelling error; those errors also occurred with the upstream decoder. Persian-English word-level code-switching has not been established by the current tests.
+Bayan is intended to run recognition locally after the required models are available. Network access is needed for development dependencies and fetching source; the complete application network behavior still needs release verification. Current upstream word times are estimates derived from recognition and VAD, not forced-alignment ground truth. A Persian test clip omitted its beginning and contained a spelling error; those errors also occurred with the upstream decoder. Persian-English word-level code-switching has not been established by the current tests.
 
 The standalone WASM web build, complete upstream feature parity, long-file behavior, accuracy benchmarks, and other platform packages remain work in progress. See [feature parity](docs/FEATURE_PARITY.md) and [architecture](docs/ARCHITECTURE.md).
 
@@ -65,4 +67,4 @@ The v0.1.1 release workflow packaged only macOS. The updated workflow builds mac
 
 ## Attribution and license
 
-SttBan is maintained by [whoisgray](https://github.com/whoisgray). It incorporates [TinyASR](https://github.com/dkaraush/tinyasr) at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. TinyASR and its models are GPL-3.0-or-later; see [LICENSE](LICENSE) and the preliminary [license audit](docs/LICENSE_AUDIT.md) for the upstream and third-party notices. The dependency and distribution audit is not complete.
+Bayan is maintained by [whoisgray](https://github.com/whoisgray). It incorporates [TinyASR](https://github.com/dkaraush/tinyasr) at commit `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`. TinyASR and its models are GPL-3.0-or-later; see [LICENSE](LICENSE) and the preliminary [license audit](docs/LICENSE_AUDIT.md) for the upstream and third-party notices. The dependency and distribution audit is not complete.

@@ -8,6 +8,7 @@ use std::{
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TranslationError {
+    Unauthorized,
     ServiceOffline,
     ModelMissing,
     TimedOut,
@@ -46,17 +47,24 @@ fn translation_response(code: Option<i32>, output: &[u8]) -> Result<String, Tran
         .ok_or(RequestFailed)
 }
 
-#[tauri::command]
-pub async fn translate_caption(text: String, target: String) -> Result<String, TranslationError> {
-    use TranslationError::*;
-    let language = match target.as_str() {
+fn validate_translation_request(text: &str, target: &str) -> Result<&'static str, TranslationError> {
+    let language = match target {
         "fa" => "Persian",
         "en" => "English",
-        _ => return Err(RequestFailed),
+        _ => return Err(TranslationError::RequestFailed),
     };
     if text.trim().is_empty() || text.len() > 8192 {
-        return Err(RequestFailed);
+        return Err(TranslationError::RequestFailed);
     }
+    Ok(language)
+}
+
+#[tauri::command]
+pub async fn translate_caption(window: tauri::WebviewWindow, text: String, target: String) -> Result<String, TranslationError> {
+    crate::authorize_command(window.label(), crate::CommandWindow::Captions)
+        .map_err(|_| TranslationError::Unauthorized)?;
+    use TranslationError::*;
+    let language = validate_translation_request(&text, &target)?;
     tauri::async_runtime::spawn_blocking(move || {
         let body = json!({
             "model": "gemma3:4b", "stream": false,
@@ -75,7 +83,8 @@ pub async fn translate_caption(text: String, target: String) -> Result<String, T
             "-H", "Content-Type: application/json", "--data-binary", "@-", "http://127.0.0.1:11434/api/chat"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
             .map_err(|e| if e.kind() == ErrorKind::NotFound { ClientMissing } else { RequestFailed })?;
-        let write = child.stdin.take().unwrap().write_all(body.to_string().as_bytes());
+        let write = child.stdin.take().ok_or(RequestFailed)
+            .and_then(|mut stdin| stdin.write_all(body.to_string().as_bytes()).map_err(|_| RequestFailed));
         let response = child.wait_with_output().map_err(|_| RequestFailed)?;
         let translation = translation_response(response.status.code(), &response.stdout)?;
         write.map_err(|_| RequestFailed)?;
@@ -86,6 +95,39 @@ pub async fn translate_caption(text: String, target: String) -> Result<String, T
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validates_request_languages_and_utf8_byte_limit() {
+        assert_eq!(validate_translation_request("hello", "fa"), Ok("Persian"));
+        assert_eq!(validate_translation_request("سلام", "en"), Ok("English"));
+        for (text, target) in [("", "fa"), (" \n\t", "en"), ("hello", "FA"), ("hello", "")] {
+            assert_eq!(validate_translation_request(text, target), Err(TranslationError::RequestFailed));
+        }
+        assert!(validate_translation_request(&"a".repeat(8192), "fa").is_ok());
+        assert!(validate_translation_request(&"ا".repeat(4096), "fa").is_ok());
+        assert_eq!(validate_translation_request(&"ا".repeat(4097), "fa"), Err(TranslationError::RequestFailed));
+    }
+
+    #[test]
+    fn rejects_malformed_responses_and_prioritizes_process_errors() {
+        use TranslationError::*;
+        for (code, output, expected) in [
+            (Some(28), &b"{\"message\":{\"content\":\"ok\"}}\n200"[..], TimedOut),
+            (Some(7), &b"{}\n404"[..], ServiceOffline),
+            (None, &b"{}\n200"[..], RequestFailed),
+            (Some(1), &b"{}\n200"[..], RequestFailed),
+            (Some(0), &b"\xff\n200"[..], RequestFailed),
+            (Some(0), &b"{}"[..], RequestFailed),
+            (Some(0), &b"{}\n200"[..], RequestFailed),
+            (Some(0), &b"{\"message\":{\"content\":42}}\n200"[..], RequestFailed),
+            (Some(0), &b"{\"message\":{\"content\":\"  \"}}\n200"[..], RequestFailed),
+            (Some(0), &b"{\"message\":{\"content\":\"ok\"}}\n500"[..], RequestFailed),
+            (Some(0), &b"{\"error\":\"model not found\"}\n500"[..], RequestFailed),
+        ] {
+            assert_eq!(translation_response(code, output), Err(expected));
+        }
+        assert_eq!(translation_response(Some(0), "{\n\"message\":{\"content\":\" سلام \"}}\n200".as_bytes()), Ok("سلام".into()));
+    }
+
     #[test]
     fn identifies_actionable_failures() {
         assert_eq!(

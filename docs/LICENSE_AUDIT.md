@@ -1,5 +1,15 @@
 # Preliminary license audit
 
+## Limited current-pin check (2026-12-04)
+
+The local submodule is pinned at `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`, not the historical revision linked below. At this revision, the [upstream README](../vendor/tinyasr/README.md#L54-L58) declares GPL-3.0-or-later for TinyASR including `models/`, identifies Silero VAD as MIT, and describes YODAS v3 as CC BY 3.0 with per-source attribution in the dataset card. The [Cargo manifest](../vendor/tinyasr/Cargo.toml#L1-L5) declares `GPL-3.0-or-later`; the checkout's [LICENSE](../vendor/tinyasr/LICENSE#L1-L4) contains GPL version 3 text. These are upstream declarations, not an independent verification of each model's provenance or third-party rights. The changed VAD artifact hash and current pin are documented in [upstream analysis](UPSTREAM_ANALYSIS.md).
+
+This check did not inventory transitive dependencies, fonts, codecs, model training sources or a particular distributable. Confirm applicable notices, corresponding source and attribution for the actual artifacts and obtain appropriate legal review before distribution. It is not a comprehensive audit or permission to release.
+
+## Historical note: `e034289132667fa8e87dd8d474a4dc59d447b2dc` (2026-11-30)
+
+The following records the earlier revision; its links are historical, not the current pin.
+
 Upstream's README states that TinyASR, including model files under `models/`, is licensed under GNU GPL version 3 or later. It identifies Silero VAD as MIT licensed and YODAS v3 as CC BY 3.0, with per-source attribution referenced by its dataset card. Consult the exact upstream license files and model provenance before distribution. The application and distribution must comply with applicable GPL obligations, including source availability and notices; do not relicense upstream code.
 
 The pinned checkout contains `LICENSE`, a GPL-3.0 license text, and its Cargo manifest declares GPL-3.0-or-later. Its README extends that declaration to the model files, including the bundled `en-fa.tzf.gz`, `silero_vad.onnx.gz` and `tinylid.bin.gz`. Silero is separately identified upstream as MIT; preserve its notices and establish the model provenance and attribution requirements before distribution. Tauri, frontend packages, fonts, audio codecs, build tools, bundled model artifacts and their transitive dependencies require a complete license inventory. No installer is approved for distribution on the basis of this preliminary note. FFmpeg codec and distribution choices, if adopted, require separate review.

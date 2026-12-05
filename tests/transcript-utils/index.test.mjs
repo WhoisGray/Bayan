@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeText, buildTranscript, editWord, exportTranscript, normalizePersian, segmentPlainText, validateTranscript } from '../../packages/transcript-utils/index.ts'
+import { analyzeText, buildTranscript, editWord, exportTranscript, normalizePersian, segmentPlainText, segmentText, validateTranscript, wordText } from '../../packages/transcript-utils/index.ts'
 
 const sample = () => ({ segments: [
   { id: 's1', startMs: 1000, endMs: 2800, words: [
@@ -26,6 +26,16 @@ test('editing retains original text and timing and flags alignment', () => {
   assert.match(exportTranscript(edited, 'txt', 'edited'), /دفتر/)
   assert.match(exportTranscript(edited, 'txt', 'original'), /كتاب/)
   assert.throws(() => editWord(original, 'missing', 'x'))
+})
+
+test('normalized text is derived from original independently of edits', () => {
+  const edited = editWord(sample(), 'w1', 'دفتر')
+  const word = edited.segments[0].words[0]
+  assert.equal(wordText(word, 'original'), 'كتاب')
+  assert.equal(wordText(word, 'normalized'), 'کتاب')
+  assert.equal(wordText(word, 'edited'), 'دفتر')
+  assert.equal(segmentText(edited.segments[0], 'normalized'), 'کتاب می‌روم')
+  assert.match(exportTranscript(edited, 'txt', 'normalized'), /^کتاب می‌روم/)
 })
 
 test('subtitle export uses ordered actual segment times', () => {

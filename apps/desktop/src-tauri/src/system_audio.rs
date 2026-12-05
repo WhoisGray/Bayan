@@ -46,7 +46,9 @@ pub fn capture(
         let mut bytes = [0; 4096];
         let mut carry = 0;
         while let Ok(n) = stdout.read(&mut bytes[carry..]) {
-            if n == 0 { break; }
+            if n == 0 {
+                break;
+            }
             let end = carry + n;
             if end < 4 {
                 carry = end;

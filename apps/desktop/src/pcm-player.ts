@@ -12,7 +12,11 @@ export class PcmPlayer {
   stop() {
     this.generation++
     clearTimeout(this.timer)
-    for (const node of this.nodes) { node.onended = null; node.stop(); node.disconnect() }
+    for (const node of this.nodes) {
+      node.onended = null
+      try { node.stop() } catch { /* A source that failed to start cannot be stopped. */ }
+      node.disconnect()
+    }
     this.nodes.clear()
   }
 
@@ -22,6 +26,7 @@ export class PcmPlayer {
     try {
       const context = this.context ??= new AudioContext()
       await context.resume()
+      if (generation !== this.generation) return
       let offset = Math.round(position * 16000)
       let scheduled = context.currentTime
       let origin = scheduled
@@ -54,7 +59,12 @@ export class PcmPlayer {
           } else {
             this.timer = setTimeout(() => void pump(), 45)
           }
-        } catch (error) { if (generation === this.generation) this.ended(error) }
+        } catch (error) {
+          if (generation === this.generation) {
+            this.stop()
+            this.ended(error)
+          }
+        }
       }
       await pump()
     } catch (error) { if (generation === this.generation) this.ended(error) }

@@ -3,5 +3,5 @@
   "identifier": "captions",
   "description": "Synchronize live captions and close the overlay.",
   "windows": ["captions"],
-  "permissions": ["core:event:default", "core:window:allow-close"]
+  "permissions": ["core:window:allow-close"]
 }

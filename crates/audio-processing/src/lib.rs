@@ -369,6 +369,66 @@ mod tests {
         }
     }
     #[test]
+    fn stop_drains_bounded_output_before_join() {
+        let (output, events) = mpsc::sync_channel(1);
+        let (stop, stopped) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            let mut converter = Converter::new(RATE)?;
+            converter.push(&[0.25], &output)?;
+            stopped.recv().map_err(|e| e.to_string())?;
+            converter.push(&[0.5], &output)?;
+            converter.finish(&output)
+        });
+        let capture = Capture { events, stop, thread: Some(thread) };
+        capture.request_stop();
+        capture.request_stop();
+        let samples: Vec<_> = capture.events.iter().flat_map(|event| match event {
+            CaptureEvent::Samples(samples) => samples,
+            CaptureEvent::Error(error) => panic!("{error}"),
+        }).collect();
+        assert_eq!(samples, [0.25, 0.5]);
+        capture.join().unwrap();
+    }
+
+    #[test]
+    fn dropping_capture_releases_a_blocked_output_sender() {
+        let (output, events) = mpsc::sync_channel(1);
+        let (stop, _stopped) = mpsc::channel();
+        let (done, result) = mpsc::channel();
+        let (ready, started) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            send(&output, vec![0.25]).unwrap();
+            ready.send(()).unwrap();
+            let outcome = send(&output, vec![0.5]);
+            done.send(outcome.clone()).unwrap();
+            outcome
+        });
+        let capture = Capture { events, stop, thread: Some(thread) };
+        started.recv_timeout(Duration::from_secs(2)).unwrap();
+        drop(capture);
+        assert_eq!(result.recv_timeout(Duration::from_secs(2)).unwrap(), Err("audio receiver closed".into()));
+    }
+
+    #[test]
+    fn resampler_finish_drains_partial_input_once_and_receiver_failure_propagates() {
+        let (tx, rx) = mpsc::sync_channel(10);
+        let mut converter = Converter::new(48_000).unwrap();
+        converter.push(&vec![0.25; 1000], &tx).unwrap();
+        converter.finish(&tx).unwrap();
+        converter.finish(&tx).unwrap();
+        drop(tx);
+        let samples: Vec<_> = rx.into_iter().flat_map(|event| match event {
+            CaptureEvent::Samples(samples) => samples,
+            CaptureEvent::Error(error) => panic!("{error}"),
+        }).collect();
+        assert_eq!(samples.len(), 1000 * RATE / 48_000);
+        let (tx, rx) = mpsc::sync_channel(1);
+        drop(rx);
+        let mut converter = Converter::new(RATE).unwrap();
+        assert_eq!(converter.push(&[0.5], &tx), Err("audio receiver closed".into()));
+    }
+
+    #[test]
     fn converter_waits_for_a_slow_consumer() {
         let (tx, rx) = mpsc::sync_channel(1);
         send(&tx, vec![0.0]).unwrap();

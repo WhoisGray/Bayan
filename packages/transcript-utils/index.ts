@@ -96,6 +96,11 @@ function escapeCell(value: string | number, delimiter: string): string {
   return text.includes(delimiter) || /["\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
+/** Keep transcript text literal in WebVTT cue markup. */
+export function escapeVttText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
 export function exportTranscript(transcript: Transcript, format: ExportFormat, version: TextVersion = 'original'): string {
   validateTranscript(transcript)
   const segments = transcript.segments
@@ -115,7 +120,7 @@ export function exportTranscript(transcript: Transcript, format: ExportFormat, v
       const content = segmentText(segment, version).replace(/[\r\n]+/g, ' ')
       if (!content.trim()) throw new Error('Subtitle cues must contain text')
       const time = `${formatTime(segment.startMs, separator)} --> ${formatTime(segment.endMs, separator)}`
-      return format === 'srt' ? `${index + 1}\n${time}\n${content}` : `${time}\n${content}`
+      return format === 'srt' ? `${index + 1}\n${time}\n${content}` : `${time}\n${escapeVttText(content)}`
     })
     return (format === 'vtt' ? 'WEBVTT\n\n' : '') + cues.join('\n\n') + (cues.length ? '\n' : '')
   }

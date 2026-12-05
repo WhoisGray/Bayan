@@ -13,8 +13,9 @@ fn make(name: &str, codec_args: &[&str]) -> Option<PathBuf> {
         .args(codec_args)
         .arg(&path)
         .status()
-        .ok()?;
-    status.success().then_some(path)
+        .expect("failed to start ffmpeg fixture generator");
+    assert!(status.success(), "ffmpeg fixture generation failed for {name}: {status}");
+    Some(path)
 }
 
 fn run(path: &Path) -> (Backend, usize, Vec<Backend>) {
@@ -73,6 +74,36 @@ fn flac_is_native() {
     check("a.flac", &["-c:a", "flac"], Backend::Native);
 }
 
+// WMA is offered by the desktop picker, but its ASF demuxer is intentionally not
+// allowlisted. Verify the actual compatibility regression rather than broadening
+// the allowlist without investigating ASF's handling of untrusted references.
+#[test]
+fn picker_wma_is_rejected_despite_unrestricted_ffmpeg_support() {
+    let Some(path) = make("picker.wma", &["-c:a", "wmav2"]) else {
+        eprintln!("SKIPPED picker.wma: ffmpeg is not available");
+        return;
+    };
+    let program = ffmpeg::locate().unwrap();
+    let status = Command::new(program)
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(&path)
+        .args(["-map", "0:a:0", "-f", "null", "-"])
+        .status()
+        .expect("failed to start unrestricted ffmpeg");
+    assert!(status.success(), "unrestricted ffmpeg failed: {status}");
+    assert!(sttban_file_audio::decode_file(&path, |_| Ok(())).is_err());
+    let mut count = 0;
+    let mut seen = Vec::new();
+    let result = decode_auto(&path, |b| seen.push(b), |s| {
+        count += s.len();
+        Ok(())
+    });
+    std::fs::remove_file(&path).unwrap();
+    assert!(result.is_err(), "restricted fallback unexpectedly accepted WMA");
+    assert_eq!(count, 0);
+    assert_eq!(seen, vec![Backend::Native, Backend::Ffmpeg]);
+}
+
 #[test]
 fn cancellation_stops_ffmpeg_without_fallback_loop() {
     let Some(path) = make("cancel.opus", &["-c:a", "libopus"]) else {
@@ -82,6 +113,24 @@ fn cancellation_stops_ffmpeg_without_fallback_loop() {
     let err = decode_auto(&path, |_| (), |_| Err("Transcription cancelled".into())).unwrap_err();
     std::fs::remove_file(&path).unwrap();
     assert!(err.contains("Transcription cancelled"), "{err}");
+}
+
+#[test]
+fn native_callback_error_does_not_start_ffmpeg() {
+    let Some(path) = make("cancel-native.flac", &["-c:a", "flac"]) else {
+        eprintln!("SKIPPED cancel-native: ffmpeg is not available");
+        return;
+    };
+    let mut seen = Vec::new();
+    let mut calls = 0;
+    let err = decode_auto(&path, |backend| seen.push(backend), |_| {
+        calls += 1;
+        Err("consumer stopped".into())
+    }).unwrap_err();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(err, "consumer stopped");
+    assert_eq!(calls, 1);
+    assert_eq!(seen, vec![Backend::Native]);
 }
 
 #[test]

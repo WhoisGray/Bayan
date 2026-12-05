@@ -1,0 +1,55 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { createTranscriptFollower } from './transcript-follow'
+import { AudioLines, Copy, Trash2 } from 'lucide-react'
+import { t } from '../i18n'
+import { active, audio, clearTranscript, committed, exportSelected, hasTranscript, liveProjection, notice, settings } from '../store'
+import { useStoreRevision } from '../react-store'
+import SegmentCard from './SegmentCard'
+import ExportControl from './ExportControl'
+import AudioPlayer from './AudioPlayer'
+import { copyTranscript } from './copy-transcript'
+
+export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
+  useStoreRevision()
+  const [showTimes, setShowTimes] = useState(true)
+  const projection = liveProjection(settings.textVersion)
+  const panel = useRef<HTMLElement>(null)
+  const follower = useRef<ReturnType<typeof createTranscriptFollower> | null>(null)
+  useLayoutEffect(() => {
+    const element = panel.current
+    const scroller = element?.closest<HTMLElement>('.main')
+    if (!element || !scroller) return
+    const next = createTranscriptFollower(scroller, element)
+    follower.current = next
+    return () => { next.dispose(); follower.current = null }
+  }, [])
+  const followPlayback = useCallback((element: HTMLElement) => follower.current?.followPlayback(element), [])
+  useLayoutEffect(() => {
+    if (!hasTranscript.value) follower.current?.reset()
+    else follower.current?.update()
+  }, [projection])
+  async function copyText() {
+    const copied = await copyTranscript(
+      () => exportSelected('txt', settings.textVersion, true),
+      text => navigator.clipboard.writeText(text),
+    )
+    notice.value = t(copied ? 'copied' : 'copy_failed')
+  }
+  return <section ref={panel} className="panel transcript-panel" aria-labelledby="transcript-title">
+    <div className="panel-head">
+      <h2 id="transcript-title">{t('transcript')}</h2>
+      <div className="actions">
+        <label className="toggle"><input type="checkbox" checked={showTimes} onChange={event => setShowTimes(event.target.checked)} /> {t('timestamps')}</label>
+        <button type="button" className="ghost" disabled={!hasTranscript.value} onClick={copyText}><Copy size={15} />{t('copy')}</button>
+        <ExportControl disabled={!hasTranscript.value || active.value} />
+        <button type="button" className="ghost" disabled={!hasTranscript.value || active.value} onClick={clearTranscript}><Trash2 size={15} />{t('clear')}</button>
+      </div>
+    </div>
+    {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}
+    {!hasTranscript.value ? <div className="empty"><div className="empty-icon"><AudioLines size={28} strokeWidth={1.5} /></div><h3>{t('empty_title')}</h3><p>{emptyText}</p></div>
+      : <div className="segments" aria-live="polite" style={{ fontSize: settings.fontSize + 'px' }}>
+        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} partial={index >= committed.value.length} />)}
+      </div>}
+    {!!notice.value && <p className="notice" role="status">{notice.value}</p>}
+  </section>
+}

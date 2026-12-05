@@ -1,0 +1,106 @@
+# Transcript and bundle performance QA
+
+Status: **not accepted for production performance**. The measurements below include Node server-render, store and search-helper measurements and a limited isolated headless Chromium search input-to-DOM/frame proxy, not native WebKit or live playback measurements. Actual React render counts, playback frame costs, native input-to-paint latency, scrolling, memory after native window closure and device energy use remain not tested.
+
+## Environment and method
+
+- Apple M3 Pro, 18 GiB RAM; macOS 27.2 (26B123), arm64; Node 24.21.0.
+- Command: `npm run build` then `node --expose-gc scripts/benchmark-transcript.mjs`.
+- Each case creates N ordered segments with one alternating Persian/English word each. Editor output is rendered by React's `renderToStaticMarkup`; this does not create a DOM or run effects. Samples are one run, not statistically stable benchmarks. Initial cases include warmup/JIT effects and are not directly comparable as a cold-start series.
+- The edit measurements assign one or ten correction entries, then time evaluation of the cached transcript. The cached-read column times 1,000 consecutive reads. Heap figures are Node heap deltas following explicit GC; they include Vite/React overhead and do not measure WKWebView or native PCM memory. In the pre-fix run shown below, clear was followed by a read of `transcript.value` to invalidate the retained cache before GC. The current script measures clear without that extra read.
+
+## One observed run before coordinator fixes
+
+| Segments | Initial editor SSR | Markup bytes | 1,000 cached reads | One edit derivation | Ten edit derivation | Full SSR after edits | Heap Δ after render | Heap Δ after clear |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 134.80 ms | 323,267 | 0.37 ms | 1.80 ms | 2.76 ms | 29.94 ms | 1.80 MiB | 0.95 MiB |
+| 5,000 | 139.79 ms | 1,606,869 | 0.16 ms | 8.13 ms | 13.52 ms | 186.82 ms | 5.43 MiB | 0.75 MiB |
+| 10,000 | 282.29 ms | 3,224,373 | 0.17 ms | 16.91 ms | 28.05 ms | 204.92 ms | 10.42 MiB | 1.15 MiB |
+| 20,000 | 539.31 ms | 6,469,373 | 0.15 ms | 37.77 ms | 56.49 ms | 511.77 ms | 20.60 MiB | 2.10 MiB |
+
+These are not interactive responsiveness or leak measurements. The output grows substantially with segment count. Before this run, the editor validated and exported the entire transcript during each parent render, while the parent subscribed to all store updates including playback time. The coordinator subsequently memoized the validation and count, and clears the cached transcript on session clear. The edited transcript derivation still loops over edits and calls a function that traverses/copies the segments for each edit. These are scaling risks to investigate with a browser profiler and representative multiword recordings, not a measured frame-rate claim. Memoized segment components use selected snapshots, but the actual number of React renders per playback tick has not been instrumented here.
+
+The cache uses segment-array identity and length plus edits-object identity. Normal commit append and editor replacement of `edits.value` invalidate it; same-length in-place mutation of a committed word or in-place mutation of the edits object is not represented in the cache key. The clear-memory reading above forces a transcript read; it does not measure the coordinator's subsequent explicit cache reset.
+
+A single post-fix rerun without rebuilding the bundle showed 20,000-segment initial SSR 826.30 ms, one-edit derivation 37.93 ms, ten-edit derivation 144.72 ms, and post-edit SSR 516.05 ms. This noisy single rerun does not establish a regression or speedup; SSR does not retain React hook memoization across renders. It confirms only that the benchmark still executes with the fixes.
+
+After changing the benchmark to call clear without a subsequent transcript read, another run measured at 20,000 segments 552.04 ms initial SSR, 39.50 ms one-edit derivation, 62.46 ms ten-edit derivation and a 2.10 MiB Node heap delta after clear and explicit GC. This still cannot establish the absence of a leak or native WebView memory retention.
+
+## Production JavaScript bundle
+
+Measured from `dist/assets` after the existing production build. Values are bytes; gzip and Brotli use Node's default compression settings. Total is the sum of compressed independent files, not a network trace.
+
+The table records the pre-fix build. A later build observed during the final rerun totaled **499,653 raw / 155,521 gzip / 134,693 Brotli** bytes. Its main chunk was 472,677 / 144,683 / 124,967 bytes; adding its Home chunk gives **476,172 / 146,049 / 126,183** bytes for those two files. Other route sizes remained within tens of bytes of the table values.
+
+| Chunk | Raw | Gzip | Brotli |
+| --- | ---: | ---: | ---: |
+| main index | 472,468 | 144,595 | 124,777 |
+| Home | 3,495 | 1,365 | 1,219 |
+| Settings | 2,208 | 782 | 675 |
+| Live | 3,626 | 1,143 | 1,010 |
+| Files | 3,007 | 1,270 | 1,143 |
+| TranscriptPanel | 3,830 | 1,744 | 1,566 |
+| AudioPlayer | 5,518 | 2,391 | 2,192 |
+| Editor | 5,229 | 2,120 | 1,904 |
+| **All JavaScript** | **499,381** | **155,410** | **134,486** |
+
+The HTML references the main chunk; Home is lazy-loaded on the initial route. Their sum is 475,963 raw / 145,960 gzip / 125,996 Brotli bytes, excluding HTML, CSS, fonts and artwork. Live and File additionally load the shared TranscriptPanel and AudioPlayer chunks; Editor additionally loads AudioPlayer. The earlier 411.42 KB and 130.65 KB figures were individual chunks, not a recorded total or measured initial request set; adding them gives 542.07 KB, but does not establish the former total or route payload. This checkout's full current JS total and initial request set therefore cannot be reliably compared with an unrecorded previous total.
+
+## Native ARM64 pinned-worker lifecycle: measured 2026-12-04
+
+This is a **debug test-process measurement**, not a measurement of the Tauri app, speech recognition throughput, interactive latency, or production readiness. On Apple M3 Pro, 18 GiB RAM, macOS 27.2 (26B123), arm64, Rust 1.97.1, the existing `live_qa` test loaded the pinned compressed models with two worker threads, exercised error recovery and sequential English/Persian sessions, pushed one second of silence per session, cancelled one and finished the other, then shut down. All three runs passed. Startup, model verification/decompression/loading, test harness, silence processing and shutdown are included; there is no real-time pacing. Silence does not represent speech inference workload.
+
+The TinyASR checkout was `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`; SHA-256 of `vendor/tinyasr/models/en-fa.tzf.gz` was `026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411` and of `vendor/tinyasr/models/silero_vad.onnx.gz` was `4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`.
+
+| Run | Wall s | User CPU s | System CPU s | Mean CPU, one core = 100% | Maximum RSS bytes | Peak footprint bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.94 | 7.33 | 0.09 | 124.9% | 134,070,272 | 131,400,208 |
+| 2 | 5.67 | 7.03 | 0.08 | 125.4% | 133,496,832 | 130,843,176 |
+| 3 | 5.69 | 7.03 | 0.08 | 125.0% | 134,201,344 | 131,547,688 |
+
+CPU percentage is calculated from the printed, rounded values `(user + system) / wall × 100`; it is process CPU averaged across the entire run, not peak or system-wide CPU. Memory fields are the macOS `/usr/bin/time -l` process maxima, not retained memory, a leak check, or total application/WebKit memory. Three samples are insufficient for stable performance conclusions; the machine was not isolated from other work.
+
+Reproduce from the repository root on macOS, with the pinned submodule and models present. Compile separately so the compiler is excluded; replace the executable with the exact path printed by Cargo, since its hash may differ:
+
+```sh
+cargo test --manifest-path crates/asr-native/Cargo.toml --test live_qa --no-run
+export TINYASR_TEST_ASR="$PWD/vendor/tinyasr/models/en-fa.tzf.gz"
+export TINYASR_TEST_VAD="$PWD/vendor/tinyasr/models/silero_vad.onnx.gz"
+/usr/bin/time -l crates/asr-native/target/debug/deps/live_qa-d538c85c3bb81714 \
+  --ignored --exact pinned_worker_recovers_and_accepts_sequential_language_sessions --nocapture
+```
+
+Verify the test reports one passed, not zero selected, and check the model hashes and source revision before comparing. T06's native application responsiveness, speech workload, long-running memory and energy remain open.
+
+## Editor search helper: synthetic Node measurement, 2026-12-04
+
+On Apple M3 Pro, macOS arm64, Node 24.21.0, run `node scripts/benchmark-editor-search.mjs`. The script calls the actual Editor `searchProjection` helper on already constructed projections, alternating one Persian or English text unit per segment. For each size and query it performs five warmups then 30 timed calls, checks result counts outside the timed section, and reports the middle sorted sample and nearest-rank p95 (29th sample). One observed run, milliseconds:
+
+| Segments | Persian match median / p95 (half match) | Missing median / p95 (none match) |
+| ---: | ---: | ---: |
+| 1,000 | 0.130 / 0.203 | 0.111 / 0.206 |
+| 5,000 | 0.601 / 0.850 | 0.561 / 0.734 |
+| 10,000 | 1.191 / 1.460 | 1.066 / 1.251 |
+| 20,000 | 2.298 / 2.740 | 2.150 / 2.453 |
+| 50,000 | 6.046 / 6.675 | 5.521 / 5.822 |
+
+These are warm synchronous helper times on one machine, not input-to-paint latency. Projection construction, multiword/longer segments, React reconciliation, DOM layout, navigation/scrolling, memory, browser JavaScript engines and native WKWebView are excluded. The Editor renders all segments; the helper result alone does not establish a responsive 50k-segment UI. Machine load, garbage collection and JIT affect results; repeat on representative data and native hardware. No search optimization is claimed from this measurement.
+
+## Editor search: isolated Chromium input-to-DOM and frame proxy, 2026-12-04
+
+On Apple M3 Pro, 18 GiB RAM, macOS arm64, Node 24.21.0 and headless Google Chrome 158.0.8127.108, `node scripts/benchmark-editor-browser.mjs 1000 5000` built the actual `EditorView` and store with Vite production mode, served a local temporary fixture, and used a fresh temporary Chrome profile. The synthetic one-word segments alternate `سلام synthetic text` and `ordinary synthetic text` (each text is one word object); no real transcript or application profile was used. The fixture has no application stylesheet or Tauri host. After all expected segment articles mounted and two animation frames elapsed, CDP `Input.insertText` replaced the selected search text, alternating Persian half-match and missing queries. Each case had two warmups and 10 recorded samples; counts/status were asserted. The first attempted run timed out due to an incorrect expected English status string; it was corrected before the reported run.
+
+DOM time is from the actual input event handler to a MutationObserver seeing the expected result status, including React processing, not keystroke hardware or CDP transport. Frame proxy is from that input event to the second `requestAnimationFrame` after the status mutation. It allows a rendering opportunity but is **not proof of actual presentation or paint completion**; headless frame scheduling and missing CSS limit its interpretation. The median is the upper middle sample, p95 the nearest rank (maximum of 10). Times are milliseconds:
+
+| Segments | Query | Input → status DOM median / p95 | Input → double-rAF median / p95 |
+| ---: | --- | ---: | ---: |
+| 1,000 | Persian, 500 match | 7.4 / 8.3 | 26.0 / 34.8 |
+| 1,000 | Missing | 4.8 / 8.5 | 17.9 / 27.4 |
+| 5,000 | Persian, 2,500 match | 12.6 / 13.5 | 24.8 / 34.2 |
+| 5,000 | Missing | 12.3 / 13.6 | 27.7 / 29.9 |
+
+This is one non-isolated machine run, with few samples and potential JIT, GC and scheduling effects; it is not a percentile guarantee. Insertion replaces a whole string, rather than typing each character or exercising IME. Navigation, scrolling, initial mounting, actual pixels, production styles, app shell, native WKWebView and realistic long multiword transcript structure are excluded. No 50k browser case was attempted; the script explicitly caps cases at 10k pending safety review. The script terminates its Chrome process, closes its server and removes its temporary profile and artifacts in `finally`. These observations do not establish native or production responsiveness.
+
+## Remaining measurements
+
+Use a production Tauri WebKit build with real audio and 1k/5k/10k/20k representative segments. Record React Profiler commits and actual segment render counts while seeking and playing; capture interaction delay, scroll frame times, editing latency, process memory before/after clear and window close, and repeat each measurement. Measure search input-to-paint, navigation and scrolling in the implemented Editor, including multiword segments and 50k segments where feasible. Physical-device and native-window results are not inferred from the Node measurements.

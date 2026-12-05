@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   root: 'apps/desktop',
-  plugins: [vue()],
+  plugins: [react()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { outDir: '../../dist', emptyOutDir: true },

@@ -61,22 +61,19 @@ button.primary.big { height: 46px; padding: 0 22px; font-size: 15px; }
 button.ghost { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--on-surface-variant); height: var(--control-sm); padding: 0 10px; font-size: 12px; }
 button.ghost:hover:not(:disabled) { background: var(--surface-high); color: var(--on-surface); }
 button.ghost.outlined { border: 1px solid var(--outline-variant); height: var(--control); padding: 0 14px; font-size: 13px; }
-/* Native select chrome does not match the dark theme, so it is replaced with a drawn chevron. */
-select {
-  appearance: none; -webkit-appearance: none; height: var(--control); min-width: 200px; padding: 0 36px 0 12px; padding-inline: 12px 36px;
-  background-color: var(--surface-low); border: 1px solid var(--outline-variant); border-radius: var(--radius); color: var(--on-surface); font-size: 13px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23908fa0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px;
-  transition: border-color .15s, background-color .15s, box-shadow .15s;
-}
-html[dir='rtl'] select:not([dir='ltr']) { background-position: left 12px center; }
-select:hover:not(:disabled) { border-color: var(--outline); background-color: var(--surface-high); }
-select:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-container) 35%, transparent); }
-option { background: var(--surface-mid); color: var(--on-surface); }
-.export-control { display: inline-flex; align-items: center; gap: 4px; }
-.export-control select, .inline-field select { min-width: 0; height: var(--control-sm); border-radius: var(--radius-sm); padding: 0 28px 0 10px; padding-inline: 10px 28px; font-size: 12px; background-position: right 9px center; background-size: 10px; }
+/* Glisse draws the shell. Its native select must fill the entire hit area. */
+.lg-select.lg-glass { min-inline-size: 0; max-inline-size: 100%; }
+.lg-select > select { inline-size: 100%; min-inline-size: 0; text-overflow: ellipsis; }
+html[dir="rtl"] .lg-select > select:not([dir="ltr"]) { padding-inline: var(--lg-control-pad, 16px) 36px; }
+html[dir="rtl"] .lg-select > select:not([dir="ltr"]) + svg { right: auto; left: 12px; }
+.field > .lg-select, .setting-field > .lg-select, .dictionary-form label > .lg-select { inline-size: 100%; }
+/* Match the round thumb and track to Glisse's fixed 22.47px gesture travel.
+   Leave its inline transform untouched so the thumb follows pointer drags. */
+.smart-switch { width: 50.5px; }
+.smart-switch .lg-switch-thumb { left: -3px; width: 34px; height: 34px; }
+.export-control { display: inline-flex; align-items: center; gap: 4px; max-inline-size: 100%; }
 .export-control select { font-family: var(--font-mono); }
-html[dir='rtl'] .inline-field select:not([dir='ltr']) { background-position: left 9px center; }
+.inline-field { flex-wrap: wrap; max-inline-size: 100%; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--on-surface-variant); }
 .toggle input { accent-color: var(--primary-container); }
 .inline-field { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--on-surface-variant); }
@@ -93,6 +90,10 @@ html[dir='rtl'] .inline-field select:not([dir='ltr']) { background-position: lef
 .hint.pad { padding: 0 20px 10px; }
 .privacy-note { font-size: 12px; color: var(--outline); }
 
+.editor-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 20px; }
+.editor-search input { min-inline-size: 0; flex: 1 1 180px; font: inherit; color: inherit; background: var(--surface-low); border: 1px solid var(--outline-variant); border-radius: var(--radius-sm); padding: 8px; }
+.editor-search [role="status"] { flex-basis: 100%; font-size: 12px; color: var(--on-surface-variant); }
+.seg.search-current { outline: 2px solid var(--primary); outline-offset: 2px; }
 .segments { padding: 14px 20px 20px; display: grid; gap: 10px; }
 .seg { background: var(--surface-low); border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: 12px 16px; scroll-margin-block: 120px 24px; transition: border-color .2s; }
 .seg.current { border-color: color-mix(in srgb, var(--primary) 55%, var(--outline-variant)); }
@@ -135,19 +136,29 @@ html[dir='rtl'] .inline-field select:not([dir='ltr']) { background-position: lef
 
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 16px 0; border-block-end: 1px solid var(--outline-variant); }
 .setting:last-child { border-block-end: 0; }
-.setting.column { display: grid; align-items: start; }
+.setting.column, .setting-field { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.setting > * { min-inline-size: 0; max-inline-size: 100%; }
+.setting-segments { inline-size: min(100%, 15rem); }
+.dictionary-form label { display: grid; gap: 6px; }
 .setting h2 { font-size: 14px; font-weight: 650; }
 .segmented { display: inline-flex; border: 1px solid var(--outline-variant); border-radius: var(--radius); overflow: hidden; }
 .segmented button { border: 0; background: transparent; padding: 8px 18px; color: var(--on-surface-variant); }
 .segmented button.on { background: var(--primary-container); color: var(--on-primary-container); font-weight: 650; }
-.font-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.font-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
 .font-card { display: grid; gap: 4px; text-align: center; padding: 14px 10px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-low); }
 .font-card:hover { border-color: var(--outline); }
 .font-card.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary-container) 20%, var(--surface-low)); }
 .font-sample { font-size: 20px; line-height: 1.8; }
 .font-name { font-size: 11px; color: var(--outline); font-family: var(--stack-ui); }
-.range { display: inline-flex; align-items: center; gap: 12px; }
-.range input { accent-color: var(--primary-container); width: 200px; }
+.range { display: flex; align-items: center; gap: 12px; inline-size: min(100%, 18rem); --lg-fill: var(--primary); }
+/* Glisse draws the track and thumb in left-to-right coordinates. */
+.range > .lg-slider { flex: 1; min-inline-size: 0; direction: ltr; }
+.range > .mono { flex: none; }
+@media (max-width: 750px) {
+  .setting { gap: 12px; }
+  .setting > :is(.range, .setting-segments) { inline-size: 100%; }
+  .controls > .field { flex-basis: 100%; }
+}
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; margin: 0; }
 .facts dt { color: var(--outline); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -235,8 +246,9 @@ html[lang=en] :is(.view-head, .desk-head, .studio-intro) :is(h1,h2) { letter-spa
 .device-label svg, .studio-section h2 svg, .live-desk .panel-head h2 svg { color: var(--primary-container); }
 .studio-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 20px; border: 1px solid #43615a; background: #062726; min-height: clamp(300px, 31vw, 380px); display: flex; flex-direction: column; justify-content: space-between; gap: 42px; padding: clamp(18px, 2.6vw, 35px); }
 .studio-wave { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; z-index: -2; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 12px; --lg-fill: #a7e8cc; --lg-foreground: #f3fff8; }
 html[dir=rtl] .studio-wave, html[dir=rtl] .direction-arrow { transform: scaleX(-1); }
-.studio-intro { max-width: min(54%, 500px); color: #f1f9f5; text-shadow: 0 2px 12px #052324; }
+.studio-intro { width: fit-content; max-width: min(68%, 540px); padding: clamp(14px, 2vw, 24px); border-radius: 20px; color: #f1f9f5; text-shadow: 0 2px 12px #052324; }
 .studio-intro h2 { font-size: clamp(34px, 4.5vw, 68px); font-weight: 550; line-height: 1.05; max-width: 10ch; text-wrap: balance; }
 html[lang=fa] .studio-intro h2 { max-width: none; line-height: 1.4; }
 .studio-intro p { margin-top: 13px; max-width: 31ch; font-size: 15px; line-height: 1.65; }
@@ -266,7 +278,6 @@ html[lang=fa] .studio-intro h2 { max-width: none; line-height: 1.4; }
 .live-desk { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
 .live-desk > :is(header,.transcript-panel,.privacy-note) { grid-column: 1/-1; }
 .live-desk .controls .field { flex-basis: 100%; }
-.live-desk select { min-width: 0; max-width: 100%; }
 .live-desk .caption-panel > .hint { padding-top: 12px; }
 .panel-head { background: #1b2829; border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
 button.primary, button.ghost { transition: background-color .16s, color .16s, transform .16s; }

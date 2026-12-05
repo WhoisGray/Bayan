@@ -125,7 +125,9 @@ pub fn decode(
 
     let mut child = Command::new(program)
         .args(["-nostdin", "-hide_banner", "-loglevel", "error"])
-        // Only local files may be read, even if a container references other resources.
+        // Limit demuxers as well as protocols: file alone still allows local playlists.
+        // This reduces reference-format exposure; it is not a filesystem sandbox.
+        .args(["-format_whitelist", "ogg,matroska,ac3"])
         .args(["-protocol_whitelist", "file,pipe"])
         .arg("-i")
         .arg(location)
@@ -138,7 +140,10 @@ pub fn decode(
         .spawn()
         .map_err(|e| format!("Unable to start ffmpeg: {e}"))?;
     let mut stdout = child.stdout.take().ok_or("ffmpeg output unavailable")?;
-    let mut stderr = child.stderr.take().ok_or("ffmpeg diagnostics unavailable")?;
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or("ffmpeg diagnostics unavailable")?;
     let mut reaper = Reaper(Some(child));
 
     let diagnostics = thread::spawn(move || {
@@ -197,7 +202,10 @@ pub fn decode(
         if message.contains("matches no streams") {
             return Err("No audio track found in this file".into());
         }
-        return Err(format!("ffmpeg could not convert this file: {detail}"));
+        return Err(format!("ffmpeg could not convert this file (fallback permits only Ogg, Matroska/WebM and raw AC-3 demuxers; other formats may be unsupported): {detail}"));
+    }
+    if carry != 0 {
+        return Err("ffmpeg returned an incomplete PCM sample".into());
     }
     if emitted == 0 {
         return Err("Audio file contains no decodable samples".into());
