@@ -1,4 +1,5 @@
-import { Button, Select } from 'glisse'
+import { Select } from '../components/Select'
+import { Button } from 'glisse'
 import { Captions, Mic, Square } from 'lucide-react'
 import { t, statusMessage, stateLabel } from '../i18n'
 import { action, active, captionPublishFailed, retryCaptionPublish, captionTarget, source, currentLanguage, hasTranscript, isDesktop, isRecording, language, operation, status, type Target } from '../store'
@@ -28,7 +29,6 @@ export default function LiveView() {
     </section>
     <section className="panel caption-panel" aria-labelledby="caption-title">
       <div className="panel-head"><h2 id="caption-title"><Captions size={18} />{t('caption_title')}</h2>{source.value === 'system' && <span className={`chip${isRecording.value ? ' rec' : ''}${s.state === 'error' ? ' bad' : ''}`}><span className="dot" />{stateLabel(s.state)}</span>}</div>
-      <p className="hint">{t('caption_desc')}</p>
       <div className="controls">
         <div className="field"><label htmlFor="caption-target">{t('caption_target')}</label><Select id="caption-target" value={captionTarget.value} items={targetItems} onValueChange={value => { captionTarget.value = value as Target }} /></div>
         {source.value === 'system' && active.value
@@ -36,6 +36,7 @@ export default function LiveView() {
           : <Button variant="filled" disabled={active.value || !isDesktop} icon={<Captions />} onClick={() => void action('start_system')}>{t('caption_open')}</Button>}
         {source.value === 'system' && !active.value && hasTranscript.value && <ExportControl sessionText />}
       </div>
+      <div className="panel-foot">{t('caption_desc')}</div>
       <div role="status" aria-live="polite">{captionPublishFailed.value && <p className="message error">{t('caption_publish_failed')}</p>}</div>
       {captionPublishFailed.value && <Button onClick={retryCaptionPublish}>{t('caption_publish_retry')}</Button>}
       {source.value === 'system' && statusMessage(s) && <p className={`message${s.state === 'error' ? ' error' : ''}`} role="status">{statusMessage(s)}</p>}

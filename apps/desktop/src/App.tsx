@@ -5,6 +5,7 @@ import { AudioLines, FileAudio2, House, Info, NotebookPen, SlidersHorizontal } f
 import { t, statusMessage, stateLabel, formatNumber } from './i18n'
 import { active, ffmpeg, runtime, start, status, stop, view, type View } from './store'
 import { useStoreRevision } from './react-store'
+import { version } from '../../../package.json'
 import brand from '../src-tauri/icons/128x128.png'
 
 const Home = lazy(() => import('./views/HomeReact'))
@@ -14,10 +15,10 @@ const Editor = lazy(() => import('./views/EditorView'))
 const Settings = lazy(() => import('./views/SettingsReact'))
 
 function About() {
-  return <div className="view"><header className="view-head"><h1>{t('about_title')}</h1><p>{t('about_body')}</p></header>
+  return <div className="view"><header className="view-head"><div className="desk-head"><h1>{t('about_title')}</h1><bdi className="chip mono" dir="ltr">v{version}</bdi></div><p>{t('about_body')}</p></header>
     <section className="panel pad"><dl className="facts">
-      {runtime.value && <><dt>{t('about_os')}</dt><dd className="mono" dir="ltr">{runtime.value.os}</dd><dt>{t('about_arch')}</dt><dd className="mono" dir="ltr">{runtime.value.architecture}</dd><dt>{t('about_cores')}</dt><dd>{formatNumber(runtime.value.logicalCores)}</dd></>}
-      <dt>{t('about_ffmpeg')}</dt><dd className="mono" dir="ltr">{ffmpeg.value?.available ? ffmpeg.value.version : '—'}</dd><dt>{t('about_fonts')}</dt><dd>{t('about_fonts_value')}</dd>
+      {runtime.value && <><dt>{t('about_os')}</dt><dd><bdi className="mono" dir="ltr">{runtime.value.os}</bdi></dd><dt>{t('about_arch')}</dt><dd><bdi className="mono" dir="ltr">{runtime.value.architecture}</bdi></dd><dt>{t('about_cores')}</dt><dd>{formatNumber(runtime.value.logicalCores)}</dd></>}
+      <dt>{t('about_ffmpeg')}</dt><dd><bdi className="mono" dir="ltr">{ffmpeg.value?.available ? ffmpeg.value.version : '—'}</bdi></dd><dt>{t('about_fonts')}</dt><dd>{t('about_fonts_value')}</dd>
     </dl></section></div>
 }
 const items = [

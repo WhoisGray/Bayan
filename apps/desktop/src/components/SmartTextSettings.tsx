@@ -1,5 +1,6 @@
+import { Select } from './Select'
 import { useRef, useState } from 'react'
-import { Button, Dialog, Input, Modal, SearchField, Select, Switch } from 'glisse'
+import { Button, Dialog, Input, Modal, SearchField, Switch } from 'glisse'
 import type { DictionaryState } from '../../../../packages/transcript-utils/dictionary-recovery.ts'
 
 export type SmartTextEntry = {
@@ -74,17 +75,17 @@ export default function SmartTextSettings({ locale, options, entries, onOptionsC
     <div className="setting"><span>{m.dictionaryEnabled}</span><Switch className="smart-switch" dir="ltr" aria-label={m.dictionaryEnabled} checked={options.dictionaryEnabled} onCheckedChange={dictionaryEnabled => onOptionsChange({ ...options, dictionaryEnabled })} /></div>
     <div className="setting setting-field"><label htmlFor="smart-mode">{m.mode}</label><Select id="smart-mode" aria-label={m.mode} value={options.mode} items={(['general', 'chat', 'formal', 'developer'] as const).map(value => ({ value, label: m[value] }))} onValueChange={value => onOptionsChange({ ...options, mode: value as SmartTextOptions['mode'] })} /></div>
     <div className="setting setting-field"><label htmlFor="smart-digits">{m.digits}</label><Select id="smart-digits" aria-label={m.digits} value={options.digits} items={(['preserve', 'persian', 'english'] as const).map(value => ({ value, label: m[value] }))} onValueChange={value => onOptionsChange({ ...options, digits: value as SmartTextOptions['digits'] })} /></div>
-    <h2>{m.dictionary}</h2>
+    <h2 className="dictionary-title">{m.dictionary}</h2>
     {recovery.kind === 'unreadable' ? <div role="alert" className="stack">
       <h3>{m.recoveryTitle}</h3><p>{m.recoveryNote}</p>
       <div className="actions"><Button onClick={() => void attempt(onRetry)}>{m.retry}</Button><Button onClick={() => fileInput.current?.click()}>{m.recoveryImport}</Button><Button disabled={!recovery.backupAvailable} onClick={() => void attempt(() => onRecover('backup'))}>{m.backup}</Button><Button disabled={recovery.raw === null} onClick={() => void attempt(onExportDamaged)}>{m.damaged}</Button><Button destructive onClick={() => setResetOpen(true)}>{m.reset}</Button></div>
       {error && <p className="message error">{error}</p>}
     </div> : <>
-    <SearchField aria-label={m.search} placeholder={m.search} value={search} onValueChange={setSearch} />
-    <div className="actions"><Button onClick={newEntry}>{m.add}</Button><Button onClick={() => fileInput.current?.click()}>{m.import}</Button><Button onClick={() => void attempt(onExport)}>{m.export}</Button></div>
+    <div className="dictionary-tools"><SearchField aria-label={m.search} placeholder={m.search} value={search} onValueChange={setSearch} />
+    <div className="actions"><Button onClick={newEntry}>{m.add}</Button><Button onClick={() => fileInput.current?.click()}>{m.import}</Button><Button onClick={() => void attempt(onExport)}>{m.export}</Button></div></div>
     {error && <p className="message error" role="alert">{error}</p>}
-    {filtered.length === 0 ? <p>{m.empty}</p> : <ul className="stack">{filtered.map(entry => <li key={entry.id} className="setting">
-      <div><span dir="auto">{entry.spoken}</span> → <span dir="auto">{entry.replacement}</span></div>
+    {filtered.length === 0 ? <p>{m.empty}</p> : <ul className="stack dictionary-list">{filtered.map(entry => <li key={entry.id} className="setting">
+      <div><bdi>{entry.spoken}</bdi> {locale === 'fa' ? '←' : '→'} <bdi>{entry.replacement}</bdi></div>
       <div className="actions"><Switch className="smart-switch" dir="ltr" aria-label={`${m.enabled}: ${entry.spoken}`} checked={entry.enabled} onCheckedChange={enabled => void attempt(() => onSave({ ...entry, enabled }))} /><Button onClick={() => { setError(''); setDraft({ ...entry }) }}>{m.edit}</Button><Button destructive onClick={() => { setError(''); setDeleteId(entry.id) }}>{m.remove}</Button></div>
     </li>)}</ul>}</>}
     <input ref={fileInput} hidden type="file" accept="application/json,.json" onChange={event => {
@@ -99,7 +100,7 @@ export default function SmartTextSettings({ locale, options, entries, onOptionsC
       <Modal.Body>{draft && <div className="stack dictionary-form">
         <label>{m.spoken}<Input aria-label={m.spoken} value={draft.spoken} onValueChange={spoken => changeDraft({ spoken })} dir="auto" /></label>
         <label>{m.replacement}<Input aria-label={m.replacement} value={draft.replacement} onValueChange={replacement => changeDraft({ replacement })} dir="auto" /></label>
-        <label>{m.language}<Select aria-label={m.language} value={draft.language} items={[{ value: 'fa', label: m.persian }, { value: 'en', label: m.english }, { value: 'mixed', label: m.mixed }]} onValueChange={language => changeDraft({ language: language as SmartTextEntry['language'] })} /></label>
+        <div className="field"><label htmlFor="entry-language">{m.language}</label><Select id="entry-language" aria-label={m.language} value={draft.language} items={[{ value: 'fa', label: m.persian }, { value: 'en', label: m.english }, { value: 'mixed', label: m.mixed }]} onValueChange={language => changeDraft({ language: language as SmartTextEntry['language'] })} /></div>
         <label>{m.caseSensitive} <Switch className="smart-switch" dir="ltr" aria-label={m.caseSensitive} checked={!!draft.caseSensitive} onCheckedChange={caseSensitive => changeDraft({ caseSensitive })} /></label>
         {error && <p className="message error" role="alert">{error}</p>}
       </div>}</Modal.Body>

@@ -1,4 +1,5 @@
-import { Button, Select } from 'glisse'
+import { Select } from '../components/Select'
+import { Button } from 'glisse'
 import { FileAudio2, FileUp } from 'lucide-react'
 import { t, statusMessage, stateLabel } from '../i18n'
 import { action, active, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status } from '../store'

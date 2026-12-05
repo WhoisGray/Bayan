@@ -1,7 +1,7 @@
+import { Select } from './Select'
 import { useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Download } from 'lucide-react'
-import { Select } from 'glisse'
 import { type ExportFormat } from '../../../../packages/transcript-utils/index.ts'
 import { t } from '../i18n'
 import { committed, exportSelected, exportSessionSnapshot, isDesktop, notice, partial, settings, source, status } from '../store'
@@ -23,8 +23,8 @@ export default function ExportControl({ disabled = false, sessionText = false }:
       notice.value = saved ? t('saved') : ''
     } catch (error) { notice.value = `${t('save_failed')} ${String(error)}` }
   }
-  return <span className="export-control">
-    {!sessionText && <Select size="sm" value={format} onValueChange={value => setFormat(value as ExportFormat | 'session')} items={[...formats.map(item => ({ value: item, label: item.toUpperCase() })), { value: 'session', label: t('export_snapshot') }]} aria-label={t('export')} disabled={disabled} dir="ltr" />}
+  return <span className="export-control" data-format={format}>
+    {!sessionText && <Select size="sm" value={format} onValueChange={value => setFormat(value as ExportFormat | 'session')} items={[...formats.map(item => ({ value: item, label: item.toUpperCase() })), { value: 'session', label: t('export_snapshot') }]} aria-label={t('export')} disabled={disabled} />}
     {!sessionText && format === 'session' && <span className="hint">{t('export_snapshot_note')}</span>}
     <button type="button" className="ghost" disabled={unavailable} onClick={save}><Download size={15} />{sessionText ? t('save_session_text') : t('export')}</button>
   </span>

@@ -31,7 +31,7 @@ const en = {
   home_last: 'Last transcript', home_last_empty: 'Nothing transcribed yet in this session.', home_open_editor: 'Open in editor',
   stat_segments: 'Segments', stat_words: 'Words',
 
-  caption_title: 'System audio captions', caption_desc: 'Follow meeting audio in a movable window above your other apps.',
+  caption_title: 'System audio captions', caption_desc: 'Captions float above other apps.',
   caption_open: 'Open live captions', caption_stop: 'Stop captions', caption_target: 'Caption language',
   caption_original: 'Original speech', caption_wait: 'Waiting for speech…', caption_connect: 'Opening system audio…',
   caption_smaller: 'Smaller text', caption_larger: 'Larger text', caption_translation: 'Translating…',
@@ -57,8 +57,8 @@ const en = {
   engine_language: 'Engine language', backend: 'Backend', backend_cpu: 'Native CPU',
   privacy_note: 'Recognition runs on this device. Word times are estimates from the recognition model.',
 
-  editor_title: 'Transcript editor', editor_intro: 'Double-click a word, or press Enter on it, to correct it; when the audio is available a single click plays from that word. The original text and its timing are kept.',
-  editor_empty: 'There is no transcript to edit yet. Record speech or open a file first.',
+  editor_title: 'Transcript editor', editor_intro: 'Double-click a word or press Enter to edit. Click once to play available audio. Original words and timings are preserved.',
+  editor_empty: 'There is no transcript to edit yet.',
   editor_search: 'Search transcript', editor_search_previous: 'Previous result', editor_search_next: 'Next result', editor_search_none: 'No matching segments', editor_search_of: 'of', editor_search_results: 'matching segments',
   editor_version: 'Text to export', version_original: 'Original', version_normalized: 'Normalized Persian', version_edited: 'With my edits',
   editor_edited: 'Edited words', editor_reset: 'Undo all edits', editor_edit_hint: 'Press Enter to save or Escape to cancel.', editor_word_hint: 'Click to play from here, double-click to edit',
@@ -69,14 +69,14 @@ const en = {
   normalized_note: 'Normalized Persian replaces Arabic ي and ك with Persian ی and ک. Nothing else is changed.',
 
   glass_appearance: 'Home glass', glass_regular: 'Frosted', glass_clear: 'Clear',
-  settings_title: 'Settings', settings_intro: 'Appearance and language. Changes apply immediately and are kept on this device.',
+  settings_title: 'Settings', settings_intro: 'Changes are saved on this device automatically.',
   settings_ui_language: 'Interface language', settings_ui_language_note: 'Switches the whole interface, including its reading direction.',
   settings_font: 'Persian font', settings_font_note: 'Used automatically for Persian text, in the interface and in transcripts. English text keeps its own font.',
   settings_size: 'Transcript text size', settings_preview: 'Preview', preview_fa: 'سلام، این نمونه‌ای از متن فارسی است. ۱۲۳۴۵۶۷۸۹۰', preview_en: 'The quick brown fox jumps over the lazy dog. 1234567890',
   settings_auto_detect: 'Each transcript segment is checked on its own: Persian text is laid out right to left in the Persian font, and English text left to right.',
 
   about_title: 'About Bayan', about_body: 'Local speech recognition with TinyASR. Built by whoisgray. Licensed under the GNU GPL.',
-  about_os: 'Operating system', about_arch: 'Architecture', about_cores: 'Logical cores', about_ffmpeg: 'ffmpeg', about_fonts: 'Fonts',
+  about_os: 'Operating system', about_arch: 'Architecture', about_cores: 'Logical cores', about_ffmpeg: 'FFmpeg', about_fonts: 'Fonts',
   about_fonts_value: 'Vazirmatn, Estedad, Sahel, Shabnam, Samim, Parastoo, Gandom, Noto Naskh Arabic, Inter and JetBrains Mono (SIL Open Font License).',
 } as const
 
@@ -110,7 +110,7 @@ const fa: Record<Key, string> = {
   home_last: 'آخرین متن', home_last_empty: 'در این نشست هنوز چیزی تبدیل نشده است.', home_open_editor: 'باز کردن در ویرایشگر',
   stat_segments: 'بخش‌ها', stat_words: 'کلمه‌ها',
 
-  caption_title: 'زیرنویس صدای سیستم', caption_desc: 'صدای جلسه را در پنجره‌ای شناور روی برنامه‌های دیگر دنبال کنید. می‌توانید پنجره را جابه‌جا کنید و اندازه‌اش را تغییر دهید.',
+  caption_title: 'زیرنویس صدای سیستم', caption_desc: 'زیرنویس روی پنجره‌های دیگر نمایش داده می‌شود.',
   caption_open: 'فعال کردن زیرنویس', caption_stop: 'توقف زیرنویس', caption_target: 'زبان زیرنویس',
   caption_original: 'زبان اصلی گفتار', caption_wait: 'منتظر گفتار…', caption_connect: 'در حال باز کردن خروجی صدا…',
   caption_smaller: 'کوچک‌تر کردن متن', caption_larger: 'بزرگ‌تر کردن متن', caption_translation: 'در حال ترجمه…',
@@ -136,8 +136,8 @@ const fa: Record<Key, string> = {
   engine_language: 'زبان موتور', backend: 'پردازش', backend_cpu: 'پردازنده (CPU)',
   privacy_note: 'تشخیص گفتار روی همین دستگاه انجام می‌شود. زمان کلمه‌ها تخمینی و از مدل تشخیص گرفته شده است.',
 
-  editor_title: 'ویرایشگر متن', editor_intro: 'برای اصلاح، روی کلمه دوبار کلیک کنید یا Enter بزنید؛ وقتی صدا در دسترس است، یک کلیک صدا را از همان کلمه پخش می‌کند. متن اصلی و زمان آن حفظ می‌شود.',
-  editor_empty: 'هنوز متنی برای ویرایش وجود ندارد. ابتدا گفتار ضبط کنید یا یک فایل را باز کنید.',
+  editor_title: 'ویرایشگر متن', editor_intro: 'با دو کلیک یا کلید Enter واژه را ویرایش کنید. با یک کلیک صدای آن را بشنوید. متن و زمان اصلی حفظ می‌شوند.',
+  editor_empty: 'برای شروع، گفتار ضبط کنید یا فایل باز کنید.',
   editor_search: 'جست‌وجو در متن', editor_search_previous: 'نتیجهٔ قبلی', editor_search_next: 'نتیجهٔ بعدی', editor_search_none: 'بخشی پیدا نشد', editor_search_of: 'از', editor_search_results: 'بخش مطابق',
   editor_version: 'متنِ خروجی', version_original: 'اصلی', version_normalized: 'فارسی یکدست‌شده', version_edited: 'همراه با ویرایش‌های من',
   editor_edited: 'کلمه‌های ویرایش‌شده', editor_reset: 'بازگردانی همه ویرایش‌ها', editor_edit_hint: 'برای ذخیره Enter و برای انصراف Escape را بزنید.', editor_word_hint: 'کلیک: پخش از همین‌جا، دوبار کلیک: ویرایش',
@@ -148,14 +148,14 @@ const fa: Record<Key, string> = {
   normalized_note: 'در فارسی یکدست‌شده «ي» و «ك» عربی به «ی» و «ک» فارسی تبدیل می‌شوند. چیز دیگری تغییر نمی‌کند.',
 
   glass_appearance: 'شیشهٔ صفحهٔ خانه', glass_regular: 'مات', glass_clear: 'شفاف',
-  settings_title: 'تنظیمات', settings_intro: 'ظاهر و زبان برنامه. تغییرها بلافاصله اعمال و روی همین دستگاه نگه‌داری می‌شوند.',
+  settings_title: 'تنظیمات', settings_intro: 'تغییرات به‌صورت خودکار روی این دستگاه ذخیره می‌شوند.',
   settings_ui_language: 'زبان رابط', settings_ui_language_note: 'کل رابط، از جمله جهت خواندن آن، تغییر می‌کند.',
   settings_font: 'فونت فارسی', settings_font_note: 'به‌صورت خودکار برای متن فارسی در رابط و در متن‌ها استفاده می‌شود. متن انگلیسی فونت خودش را نگه می‌دارد.',
   settings_size: 'اندازه متن', settings_preview: 'پیش‌نمایش', preview_fa: 'سلام، این نمونه‌ای از متن فارسی است. ۱۲۳۴۵۶۷۸۹۰', preview_en: 'The quick brown fox jumps over the lazy dog. 1234567890',
   settings_auto_detect: 'هر بخش از متن جداگانه بررسی می‌شود: متن فارسی راست‌به‌چپ و با فونت فارسی، و متن انگلیسی چپ‌به‌راست نمایش داده می‌شود.',
 
   about_title: 'دربارهٔ بیان', about_body: 'تشخیص گفتار محلی با TinyASR. ساخته‌شده توسط whoisgray. تحت مجوز GNU GPL.',
-  about_os: 'سیستم‌عامل', about_arch: 'معماری', about_cores: 'هسته‌های منطقی', about_ffmpeg: 'ffmpeg', about_fonts: 'فونت‌ها',
+  about_os: 'سیستم‌عامل', about_arch: 'معماری', about_cores: 'هسته‌های منطقی', about_ffmpeg: 'FFmpeg', about_fonts: 'فونت‌ها',
   about_fonts_value: 'وزیرمتن، استعداد، ساحل، شبنم، صمیم، پرستو، گندم، Noto Naskh Arabic، Inter و JetBrains Mono (مجوز SIL Open Font).',
 }
 

@@ -52,11 +52,33 @@ try {
     await send('Page.navigate', { url: preview + '?locale-test=' + locale })
     await waitFor(`document.documentElement.lang === '${locale}' && !!document.querySelector('nav button.utility')`)
     await waitFor('document.querySelector(".studio-wave")?.naturalWidth > 0')
-    // Glisse samples source pixels, so a CSS flip would desync the glass.
-    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-glisse-backdrop]'), el => {
-      const style = getComputedStyle(el)
-      return [style.transform, style.scale, style.rotate]
-    })`), [['none', 'none', 'none']])
+    // Sample the composited image: Glisse's source reader ignores CSS mirroring.
+    assert.deepEqual(await evaluate(`(() => {
+      const wave = document.querySelector('.studio-wave')
+      return [wave.hasAttribute('data-glisse-backdrop'), new DOMMatrix(getComputedStyle(wave).transform).a]
+    })()`), [false, locale === 'fa' ? -1 : 1])
+    // Visit each view at compact and desktop widths, including lazy-loaded views.
+    for (const width of [390, 680, 1100]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false })
+      for (const [i, marker] of ['.studio-wave', '.live-desk', '.file-picker', '.empty .controls', '.setting-segments', '.facts'].entries()) {
+        await evaluate(`document.querySelectorAll('nav button')[${i}].click()`)
+        await waitFor(`!!document.querySelector('${marker}')?.getClientRects().length`)
+        await evaluate('document.fonts.ready.then(() => true)')
+        assert.ok(await evaluate(`document.querySelector('.main').scrollWidth <= document.querySelector('.main').clientWidth + 1`), `${locale} ${width}px ${marker} overflows`)
+        if (marker === '.file-picker') {
+          await evaluate(`document.getElementById('file-language').focus()`)
+          const key = key => send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key })
+          await key('Enter')
+          await waitFor(`document.querySelectorAll('[role=option]').length === 3`)
+          assert.equal(await evaluate(`getComputedStyle(document.querySelector('[role=listbox]')).direction`), locale === 'fa' ? 'rtl' : 'ltr')
+          const previous = await evaluate(`document.getElementById('file-language').value`)
+          await key('ArrowDown')
+          await key(' ')
+          await waitFor(`document.getElementById('file-language').getAttribute('aria-expanded') === 'false'`)
+          assert.notEqual(await evaluate(`document.getElementById('file-language').value`), previous)
+        }
+      }
+    }
     const nav = await evaluate(`(() => { const r=document.querySelector('nav button.utility').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2} })()`)
     await click(nav.x, nav.y)
     await waitFor('!!document.querySelector(".range input[type=range]")')

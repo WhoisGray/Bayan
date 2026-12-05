@@ -18,7 +18,8 @@ export default function HomeReact() {
   return <div className="view studio-home">
     <header className="desk-head"><h1>{t('home_title')}</h1><span className="device-label"><ShieldCheck size={16} />{t('badge_device')}</span></header>
     <section className="studio-hero" aria-label={t('home_studio')}>
-      <img data-glisse-backdrop="" src={wave} className="studio-wave" width="1600" height="598" alt="" fetchPriority="high" />
+      {/* Use the composited backdrop so the glass sees the RTL reflection too. */}
+      <img src={wave} className="studio-wave" width="1600" height="598" alt="" fetchPriority="high" />
       <Glass className="studio-intro" tint="#062726" data-theme="dark" variant={settings.glassMode}><h2>{t('home_studio')}</h2><p>{t('home_intro')}</p></Glass>
       <HomeActions live={t('nav_live')} file={t('home_open_file')} onLive={() => { view.value = 'live' }} onFile={openFile} />
     </section>

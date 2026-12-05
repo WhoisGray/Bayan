@@ -1,5 +1,6 @@
+import { Select } from '../components/Select'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Select } from 'glisse'
+import { Button } from 'glisse'
 import { Undo2, Redo2, Copy, Check } from 'lucide-react'
 import { analyzeText, type TextVersion } from '../../../../packages/transcript-utils/index.ts'
 import type { DisplaySegment, DisplayUnit } from '../../../../packages/transcript-utils/projection.ts'
@@ -104,20 +105,23 @@ export default function EditorView() {
     notice.value = t(copied ? 'copied' : 'copy_failed')
   }
   return <div className="view">
-    <header className="view-head"><h1>{t('editor_title')}</h1><p>{t('editor_intro')}</p></header>
+    <header className="view-head"><h1>{t('editor_title')}</h1>{hasTranscript.value && <p>{t('editor_intro')}</p>}</header>
     {!hasTranscript.value ? <section className="panel"><div className="empty"><h3>{t('empty_title')}</h3><p>{t('editor_empty')}</p><div className="controls center"><Button variant="filled" onClick={() => { view.value = 'live' }}>{t('nav_live')}</Button><Button onClick={() => { view.value = 'files' }}>{t('nav_files')}</Button></div></div></section>
       : <section className="panel" aria-labelledby="editor-title">
-        <div className="panel-head"><h2 id="editor-title">{t('transcript')}</h2><div className="actions">
-          <label className="inline-field">{t('editor_version')}<Select size="sm" value={settings.textVersion} items={versions.map(v => ({ value: v.id, label: t(v.label) }))} onValueChange={value => { setSelectedIndex(-1); settings.textVersion = value as TextVersion }} /></label>
-          <Button icon={<Copy />} onClick={() => void copyText()}>{t('copy')}</Button><ExportControl disabled={!!exportError} />
-          <Button icon={<Undo2 />} disabled={!canUndoEdit.value} onClick={() => { undoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'واگرد' : 'Undo'}</Button>
-          <Button icon={<Redo2 />} disabled={!canRedoEdit.value} onClick={() => { redoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'بازانجام' : 'Redo'}</Button>
-          <Button disabled={!editedCount} onClick={() => { clearDisplayEdits(); notice.value = '' }}>{t('editor_reset')}</Button>
+        <div className="panel-head editor-toolbar"><h2 id="editor-title">{t('transcript')}</h2>
+          <div className="actions edit-history"><Button size="sm" icon={<Undo2 />} disabled={!canUndoEdit.value} onClick={() => { undoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'واگرد' : 'Undo'}</Button>
+          <Button size="sm" icon={<Redo2 />} disabled={!canRedoEdit.value} onClick={() => { redoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'بازانجام' : 'Redo'}</Button>
+          <Button size="sm" disabled={!editedCount} onClick={() => { clearDisplayEdits(); notice.value = '' }}>{t('editor_reset')}</Button></div>
+          <div className="actions">
+          <div className="inline-field"><label htmlFor="editor-version">{t('editor_version')}</label><Select id="editor-version" size="sm" value={settings.textVersion} items={versions.map(v => ({ value: v.id, label: t(v.label) }))} onValueChange={value => { setSelectedIndex(-1); settings.textVersion = value as TextVersion }} /></div>
+          <Button size="sm" icon={<Copy />} onClick={() => void copyText()}>{t('copy')}</Button><ExportControl disabled={!!exportError} />
         </div></div>
-        <p className="hint pad">{settings.locale === 'fa' ? 'واگرد و بازانجام فقط با دکمه‌ها و برای ویرایش‌های همین نشست در دسترس‌اند؛ میانبرهای صفحه‌کلید در فیلدهای متنی رفتار معمول خود را دارند.' : 'Undo and redo use these buttons for edits in this session only; keyboard shortcuts in text fields keep their usual behavior.'}</p>
+        <details className="editor-help"><summary>{settings.locale === 'fa' ? 'راهنمای ویرایش و میانبرها' : 'Editing and keyboard shortcuts'}</summary>
+          <p>{settings.locale === 'fa' ? 'واگرد و بازانجام فقط با دکمه‌ها و برای ویرایش‌های همین نشست در دسترس‌اند؛ میانبرهای صفحه‌کلید در فیلدهای متنی رفتار معمول خود را دارند.' : 'Undo and redo use these buttons for edits in this session only; keyboard shortcuts in text fields keep their usual behavior.'}</p>
+          <span id="editor-search-shortcut" className="hint">{settings.locale === 'fa' ? 'میانبر جستجو: ⌘F در مک یا Ctrl+F در ویندوز و لینوکس (بیرون از فیلدهای متنی). نتیجهٔ بعدی: Enter؛ نتیجهٔ قبلی: Shift+Enter' : 'Focus search: ⌘F on Mac or Ctrl+F on Windows and Linux (outside text fields). Next result: Enter; previous result: Shift+Enter'}</span>
+        </details>
         <div className="editor-search">
           <label htmlFor="editor-search">{t('editor_search')}</label>
-          <span id="editor-search-shortcut" className="hint">{settings.locale === 'fa' ? 'میانبر جستجو: ⌘F در مک یا Ctrl+F در ویندوز و لینوکس (بیرون از فیلدهای متنی). نتیجهٔ بعدی: Enter؛ نتیجهٔ قبلی: Shift+Enter' : 'Focus search: ⌘F on Mac or Ctrl+F on Windows and Linux (outside text fields). Next result: Enter; previous result: Shift+Enter'}</span>
           <input ref={searchInput} id="editor-search" aria-describedby="editor-search-shortcut editor-search-status" type="search" dir="auto" value={query} onChange={event => { setQuery(event.target.value); setSelectedIndex(-1) }} onKeyDown={event => { if (event.key === 'Enter' && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); navigate(event.shiftKey ? -1 : 1, false) } }} />
           <Button disabled={!results.length} onClick={() => navigate(-1)}>{t('editor_search_previous')}</Button>
           <Button disabled={!results.length} onClick={() => navigate(1)}>{t('editor_search_next')}</Button>
