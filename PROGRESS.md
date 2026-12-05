@@ -1,5 +1,7 @@
 # Progress
 
+2026-12-05 (Bayan v0.2.6): Updated the window capability regression test to check the exact updater permissions and keep the caption window isolated. All 76 frontend tests passed. v0.2.6 supersedes the unpublished v0.2.5 tag.
+
 2026-12-05 (Bayan v0.2.5): Added the visible version, startup and manual update checks, download progress, and user-confirmed installation on macOS and Windows. Updater packages are signed locally with signatures bound to the announced version. Tag CI prepares a draft for local signing and publication. Linux DEB remains a manual update. Cross-platform update installation has not been verified.
 
 2026-12-05 (streaming words and guides): Reorganized both READMEs around file review, subtitle export, meeting capture and source setup. Added a 200 ms inline fade for incoming caption and transcript words with reduced-motion support. The isolated Chromium fixture checked Persian spacing, stable elements on append and commit, and computed motion styles in both surfaces. The production frontend build and all 76 frontend tests passed. The browser fixture used simulated speech and IPC. Native WebKit with live audio remains unverified.
