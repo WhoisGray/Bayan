@@ -116,9 +116,13 @@ html[dir="rtl"] .lg-select > select:not([dir="ltr"]) + svg { right: auto; left: 
 .empty-icon { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--primary-container) 18%, transparent); color: var(--primary); }
 .empty h3 { font-size: 15px; margin-block-start: 8px; }
 .empty p { color: var(--outline); max-width: 380px; font-size: 13px; }
-.dropzone { margin: 18px 20px; padding: 28px 20px; border: 1.5px dashed var(--outline-variant); border-radius: var(--radius); display: grid; justify-items: center; gap: 8px; text-align: center; }
-.dropzone > p { color: var(--outline); max-width: 460px; font-size: 13px; }
-.dropzone h3 { font-size: 16px; margin-block-start: 6px; }
+.file-picker { display: grid; justify-items: center; gap: 6px; padding: clamp(24px, 5vw, 56px) 18px; }
+.file-picker > svg { color: var(--primary-container); margin-block-end: 8px; }
+.file-picker .lg-button[data-variant="filled"]:disabled { opacity: 1; --lg-fill: var(--surface-highest); color: var(--on-surface-variant); }
+.file-picker h2 { font-size: 18px; font-weight: 600; }
+.file-picker > p { color: var(--on-surface-variant); font-size: 13px; }
+.file-picker .controls { padding-block: 18px 0; }
+.file-picker .lg-button[data-variant="filled"] { --lg-fill: var(--primary-container); color: var(--on-primary-container); }
 .formats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-block-start: 10px; }
 .format { font-family: var(--font-mono); font-size: 10.5px; padding: 3px 8px; border-radius: 4px; background: var(--surface-high); color: var(--on-surface-variant); }
 .format.via { color: var(--primary); border: 1px dashed color-mix(in srgb, var(--primary) 40%, transparent); }
@@ -138,7 +142,8 @@ html[dir="rtl"] .lg-select > select:not([dir="ltr"]) + svg { right: auto; left: 
 .setting:last-child { border-block-end: 0; }
 .setting.column, .setting-field { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .setting > * { min-inline-size: 0; max-inline-size: 100%; }
-.setting-segments { inline-size: min(100%, 15rem); }
+/* Let Glisse size the track from the same width it uses for each option. */
+.setting-segments { --lg-tab-width: min(7.5rem, 36vw); }
 .dictionary-form label { display: grid; gap: 6px; }
 .setting h2 { font-size: 14px; font-weight: 650; }
 .segmented { display: inline-flex; border: 1px solid var(--outline-variant); border-radius: var(--radius); overflow: hidden; }
@@ -156,8 +161,10 @@ html[dir="rtl"] .lg-select > select:not([dir="ltr"]) + svg { right: auto; left: 
 .range > .mono { flex: none; }
 @media (max-width: 750px) {
   .setting { gap: 12px; }
-  .setting > :is(.range, .setting-segments) { inline-size: 100%; }
+  .setting > .range { inline-size: 100%; }
   .controls > .field { flex-basis: 100%; }
+  .file-picker .controls { inline-size: min(100%, 20rem); }
+  .file-picker .lg-button { inline-size: 100%; }
 }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; margin: 0; }
 .facts dt { color: var(--outline); }
@@ -246,8 +253,10 @@ html[lang=en] :is(.view-head, .desk-head, .studio-intro) :is(h1,h2) { letter-spa
 .device-label svg, .studio-section h2 svg, .live-desk .panel-head h2 svg { color: var(--primary-container); }
 .studio-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 20px; border: 1px solid #43615a; background: #062726; min-height: clamp(300px, 31vw, 380px); display: flex; flex-direction: column; justify-content: space-between; gap: 42px; padding: clamp(18px, 2.6vw, 35px); }
 .studio-wave { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; z-index: -2; }
-.home-actions { display: flex; flex-wrap: wrap; gap: 12px; --lg-fill: #a7e8cc; --lg-foreground: #f3fff8; }
-html[dir=rtl] .studio-wave, html[dir=rtl] .direction-arrow { transform: scaleX(-1); }
+.home-actions { display: flex; flex-wrap: wrap; gap: 12px; --lg-fill: #a7e8cc; }
+.home-actions .lg-button[data-variant="filled"]:not([data-tint]) { color: var(--on-primary); }
+/* Glisse samples the original pixels. Mirror directional icons only. */
+html[dir=rtl] .direction-arrow { transform: scaleX(-1); }
 .studio-intro { width: fit-content; max-width: min(68%, 540px); padding: clamp(14px, 2vw, 24px); border-radius: 20px; color: #f1f9f5; text-shadow: 0 2px 12px #052324; }
 .studio-intro h2 { font-size: clamp(34px, 4.5vw, 68px); font-weight: 550; line-height: 1.05; max-width: 10ch; text-wrap: balance; }
 html[lang=fa] .studio-intro h2 { max-width: none; line-height: 1.4; }
@@ -307,7 +316,6 @@ button.primary:active:not(:disabled), button.ghost:active:not(:disabled), .glass
   .studio-sidebar .brand img { width: 37px; height: 37px; }
   .studio-intro { max-width: 95%; }
   .studio-hero { padding: 16px; gap: 30px; }
-  .studio-intro p { background: #072421c9; border-radius: 5px; }
   .glass-controls { grid-template-columns: 1fr; }
   .glass-controls button { min-height: 48px; }
   .glass-controls button + button { border-inline-start: none; border-top: 1px solid #a1c5b34d; }

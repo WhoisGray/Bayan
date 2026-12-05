@@ -5,6 +5,6 @@ export function HomeActions({ live, file, onLive, onFile }: {
 }) {
   return <div className="home-actions" data-theme="dark">
     <Button variant="filled" onClick={onLive}>{live}</Button>
-    <Button onClick={onFile}>{file}</Button>
+    <Button variant="filled" tint="#21534b" onClick={onFile}>{file}</Button>
   </div>
 }

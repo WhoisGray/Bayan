@@ -51,6 +51,12 @@ try {
     await evaluate(`localStorage.setItem('sttban.settings.v1', JSON.stringify({locale:'${locale}',fontSize:18}))`)
     await send('Page.navigate', { url: preview + '?locale-test=' + locale })
     await waitFor(`document.documentElement.lang === '${locale}' && !!document.querySelector('nav button.utility')`)
+    await waitFor('document.querySelector(".studio-wave")?.naturalWidth > 0')
+    // Glisse samples source pixels, so a CSS flip would desync the glass.
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-glisse-backdrop]'), el => {
+      const style = getComputedStyle(el)
+      return [style.transform, style.scale, style.rotate]
+    })`), [['none', 'none', 'none']])
     const nav = await evaluate(`(() => { const r=document.querySelector('nav button.utility').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2} })()`)
     await click(nav.x, nav.y)
     await waitFor('!!document.querySelector(".range input[type=range]")')
@@ -80,6 +86,12 @@ try {
     await click(point.x,point.y)
     await waitFor(`${glassButton}.getAttribute('aria-checked') === 'true'`)
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('sttban.settings.v1')).glassMode`),'clear')
+    await waitFor(`Array.from(document.querySelectorAll('.setting-segments')).every(group => {
+      const selected = group.querySelector('[aria-checked=true]').getBoundingClientRect()
+      const thumb = group.querySelector('.lg-segmented-thumb').getBoundingClientRect()
+      return Math.abs(selected.x + selected.width / 2 - thumb.x - thumb.width / 2) < 1
+        && Math.abs(selected.width * 2 - group.getBoundingClientRect().width) < 1
+    })`)
     // Keyboard arrow changes the selected radio; focus remains on the selected choice.
     await evaluate(`${glassButton}.focus()`)
     const key = locale === 'fa' ? 'ArrowRight' : 'ArrowLeft'
