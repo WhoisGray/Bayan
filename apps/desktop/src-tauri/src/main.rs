@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, thread, time::Duration};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
+mod ai;
 mod captions;
 mod export_file;
 mod live_pcm;
@@ -433,8 +434,9 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
-    tauri::Builder::default().manage(Controller::default())
+    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default())
         .setup(|app| {
+            if let Ok(dir) = app.path().app_config_dir() { app.state::<ai::AiState>().open(dir.join("ai.json")); }
             let handle = app.handle().clone();
             let shared = app.state::<Controller>().worker.clone();
             // Preload under the lock so an early session waits instead of loading a second copy.
@@ -449,7 +451,8 @@ fn main() {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file])
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file,
+            ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel])
         .run(tauri::generate_context!()).expect("failed to start Bayan");
 }
 
