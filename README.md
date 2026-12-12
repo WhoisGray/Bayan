@@ -24,7 +24,13 @@ Open **Live transcription → System audio captions → Open live captions**. Le
 | Windows | Bayan uses the default WASAPI output device. |
 | Linux | Use a PulseAudio or PipeWire-Pulse output monitor with `parec` installed. On Debian and Ubuntu, install `pulseaudio-utils`. |
 
-For optional caption translation, run [Ollama](https://ollama.com/) locally, download the model once with `ollama pull gemma3:4b`, then select Persian or English as the caption language. Bayan displays the original speech while the translation is being generated.
+### Summaries and caption translation
+
+Both use an AI model you choose under **Settings → AI connection**: [Ollama](https://ollama.com/) or LM Studio on this computer, OpenRouter, OpenAI, or any other OpenAI-compatible server. Enter an API key if the provider needs one, choose a model and press **Test connection**. Keys are kept in the system password store. Before transcript text goes to an online provider, Bayan names the host and asks once.
+
+To summarize, open the editor, choose a summary type and language, then press **Summarize**. The result can be copied or saved as Markdown. Long transcripts take several requests, which paid providers charge for.
+
+To translate captions, select Persian or English as the caption language. An online provider then receives the caption text continuously while captions run. Bayan displays the original speech while the translation is being generated.
 
 ## Update Bayan
 

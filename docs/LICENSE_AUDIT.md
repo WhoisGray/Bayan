@@ -18,3 +18,11 @@ Sources: [TinyASR README](https://github.com/dkaraush/tinyasr/blob/e034289132667
 
 Fonts (added 2026-11-30): the interface bundles Vazirmatn, Estedad, Noto Naskh Arabic, Inter and JetBrains Mono (via @fontsource packages) and Sahel, Shabnam, Samim, Parastoo and Gandom (from their npm packages, copied to `apps/desktop/src/assets/fonts`). All are published under the SIL Open Font License 1.1; the license texts shipped with each package are kept in `apps/desktop/src/assets/fonts/licenses`. The fonts are not renamed or sold separately. This is a package-metadata and license-file check, not a legal review. ffmpeg, used only as an optional external converter and not distributed with the application, is LGPL/GPL depending on its build; bundling it would need a separate review of the chosen build and codecs.
 
+## AI provider layer dependencies (2026-12-12)
+
+From crate metadata, not a legal review. All are compatible with GPL-3.0-or-later.
+
+- Direct: `keyring` 4.2.0 (MIT OR Apache-2.0), `reqwest` 0.13.5 (MIT OR Apache-2.0), `rustls` 0.23.48 (Apache-2.0 OR ISC OR MIT), `tokio` 1.54.1 (MIT). The last three were already locked through the updater and Tauri.
+- New in the lockfile, all MIT OR Apache-2.0 unless noted: `aes`, `apple-native-keyring-store`, `block-padding`, `cbc`, `cipher`, `cmov`, `cpubits`, `ctutils`, `hkdf`, `hmac`, `inout`, `keyring-core`, `num`, `num-bigint`, `num-iter`, `num-rational`, `secret-service`, `tokio-macros` (MIT), `windows-native-keyring-store`, `zbus-secret-service-keyring-store`.
+- TLS uses `ring` (Apache-2.0 AND ISC), already present. `aws-lc-rs`, the rustls default, is deliberately not enabled because it bundles OpenSSL-licensed code.
+- No model is bundled or downloaded. The user's chosen provider and model have their own terms.
