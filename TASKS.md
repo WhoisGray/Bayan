@@ -1,5 +1,7 @@
 # Tasks
 
+Persistent speech worker (2026-12-12): REVIEW. Worker reuse, cancel/error reset and the two-session protocol pass automated tests. Still open: check in the native app that a second session starts without "Loading the speech model" delay, that a session started during the startup preload waits and succeeds, and the resident-memory cost; benchmark on non-VM hardware with real English and Persian speech.
+
 Bayan acceptance priorities: verify the corrected bilingual font-size slider, RTL pointer interactions and native popup placement in the refreshed WKWebView build. Chromium pointer clicks and drag passed in both languages; this does not establish WKWebView behavior. Then exercise Persian and mixed-language recognition, real microphone and system audio permissions, dictionary recovery and restart, and long transcript scrolling and editing. Run package and permission checks on Windows and Linux before release.
 
 Bayan native file acceptance (2026-12-04): Verified the AIFF picker, synthetic English transcription, editor display, and TXT/SRT/WebVTT saves. Native Persian speech, physical capture, actual playback output, dictionary recovery and large-transcript behavior remain open.

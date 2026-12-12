@@ -104,3 +104,23 @@ This is one non-isolated machine run, with few samples and potential JIT, GC and
 ## Remaining measurements
 
 Use a production Tauri WebKit build with real audio and 1k/5k/10k/20k representative segments. Record React Profiler commits and actual segment render counts while seeking and playing; capture interaction delay, scroll frame times, editing latency, process memory before/after clear and window close, and repeat each measurement. Measure search input-to-paint, navigation and scrolling in the implemented Editor, including multiword segments and 50k segments where feasible. Physical-device and native-window results are not inferred from the Node measurements.
+
+## Persistent worker and speech benchmark: measured 2026-12-12
+
+The desktop app now keeps one loaded worker for all sessions (see `docs/ARCHITECTURE.md`), so the load time below is paid once at app start instead of once per session. This section measures the worker in isolation. It does **not** measure the Tauri app, capture, playback, or how long the app waits at startup.
+
+- Machine: Apple M5 (Virtual) — a macOS VM with 4 vCPUs and 8 GiB RAM, macOS 15.7.7 (24G720), arm64. Not the M3 Pro used above, so these numbers aren't comparable with that table, and VM scheduling adds noise.
+- Toolchain: rustc/cargo 1.100.1, `--release`; cargo's target directory was off the shared volume (on the shared volume the build fails with an mmap error).
+- TinyASR `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`; models `en-fa.tzf.gz` (`026ec5da…6411`) and `silero_vad.onnx.gz` (`4f4fd094…bc13`), both hash-checked by the worker.
+- Audio: 29.784 s of synthetic English speech made with macOS `say` (16 kHz mono 16-bit WAV, SHA-256 `0808986e7f562474f374fc949c602ac8f90081481078ca4b1103b0fb66997b39`). Not real speech; no Persian audio was measured.
+- Command: `TINYASR_TEST_ASR=… TINYASR_TEST_VAD=… cargo run --release --example bench -- speech-en.wav en`.
+- Method: per thread count, load time = spawn → `Ready` (SHA-256 check + gunzip + model load). Wall = `Start` through `Finished`, pushing 100 ms blocks with no real-time pacing. RTF = wall ÷ audio seconds (below 1 = faster than real time). Each run decoded 83 committed words. Two runs, one after another.
+
+| Threads | Load s (run 1 / 2) | Audio s | Wall s (run 1 / 2) | RTF (run 1 / 2) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.334 / 0.418 | 29.784 | 12.388 / 12.534 | 0.416 / 0.421 |
+| 2 | 0.400 / 0.278 | 29.784 | 11.899 / 8.111 | 0.400 / 0.272 |
+| 4 | 0.706 / 0.291 | 29.784 | 10.874 / 7.383 | 0.365 / 0.248 |
+| 8 | 0.444 / 0.331 | 29.784 | 12.875 / 8.376 | 0.432 / 0.281 |
+
+What this shows: on this machine, a release-mode load takes about 0.3–0.7 s, which is what the persistent worker saves on each session after the first. Multithreading helped in run 2 (4 threads fastest), but the two runs vary by up to 50%, so treat these as two noisy samples, not a speedup curve. 8 threads oversubscribes the 4 vCPUs. The app uses `min(cores, 4)` threads. Not measured: load time in a debug build or the bundled app, memory held by the resident model, real or Persian speech, and other machines.
