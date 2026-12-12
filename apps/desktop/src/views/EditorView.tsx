@@ -9,6 +9,7 @@ import { audio, canRedoEdit, canUndoEdit, clearDisplayEdits, edits, exportSelect
 import { useStoreRevision, useStoreSelector } from '../react-store'
 import { clock } from '../format'
 import ExportControl from '../components/ExportControl'
+import SummaryPanel from '../components/SummaryPanel'
 import AudioPlayer from '../components/AudioPlayer'
 import { wordBoundaryKey } from '../playback-position'
 import { createProjectionSearch } from '../projection-search'
@@ -135,5 +136,6 @@ export default function EditorView() {
         <div className="segments editor" style={{ fontSize: settings.fontSize + 'px' }}>{projection.segments.map((segment, index) => <EditorSegment key={segment.id} segment={segment} index={index} selected={selected?.id === segment.id} register={register} />)}</div>
         {notice.value && <p className="notice" role="status">{notice.value}</p>}
       </section>}
+    {hasTranscript.value && <SummaryPanel disabled={!!exportError} />}
   </div>
 }

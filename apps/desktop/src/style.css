@@ -398,3 +398,20 @@ button.primary:active:not(:disabled), button.ghost:active:not(:disabled), .glass
   gap: 8px 16px;
   margin: 16px var(--panel-inset) 0;
 }
+
+.setting-field > .lg-input { flex: 0 1 24rem; max-width: none; }
+.setting-field .actions > .lg-input, .setting-field .actions > .lg-combobox { inline-size: min(100%, 15rem); }
+.ai-notice { flex: 1 1 14rem; }
+.ai-result { flex: 1 1 14rem; font-size: 13px; }
+.ai-good { color: var(--good); }
+.ai-bad { color: var(--bad); }
+.summary-panel .field { inline-size: 12rem; }
+.markdown { display: grid; gap: 10px; padding: 4px var(--panel-inset) 14px; overflow-wrap: anywhere; line-height: 1.8; }
+.markdown[lang='fa'] { font-family: var(--stack-fa); }
+.markdown[lang='en'] { font-family: var(--stack-en); }
+.markdown p { white-space: pre-line; }
+.markdown :is(h3, h4) { font-size: 15px; font-weight: 650; margin-block-start: 6px; }
+.markdown h4 { font-size: 14px; }
+.markdown :is(ul, ol) { margin: 0; padding-inline-start: 1.6em; display: grid; gap: 4px; }
+.markdown pre { margin: 0; padding: 10px 12px; overflow: auto; background: var(--surface-low); border-radius: var(--radius-sm); }
+.markdown code, .markdown pre { font-family: var(--font-mono); font-size: 12px; }

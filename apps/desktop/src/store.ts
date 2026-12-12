@@ -1,5 +1,6 @@
 import { computed, reactive, ref, subscribe } from './react-store'
 import { PcmPlayer } from './pcm-player'
+import { resetSummary } from './ai'
 import { createCaptionPublisher } from './caption-publisher'
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { appendCommit, editWord, segmentPlainText, validateTranscript, type Segment, type TextVersion, type Transcript, type ExportFormat } from '../../../packages/transcript-utils/index.ts'
@@ -324,6 +325,7 @@ export function clearTranscript() {
   projectors.clear(); liveProjectors.clear()
   liveBase = undefined; livePartial = undefined; liveResult = undefined
   resetAudio()
+  resetSummary()
 }
 
 export function handleEvent(event: AsrEvent) {

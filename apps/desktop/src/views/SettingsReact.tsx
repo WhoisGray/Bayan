@@ -2,6 +2,7 @@ import { SegmentedControl, Slider } from 'glisse'
 import { dictionaryEntries, dictionaryRecovery, isDesktop, persianFonts, recoverSavedDictionary, replaceDictionary, retryDictionary, settings } from '../store'
 import { t } from '../i18n'
 import { useStoreRevision } from '../react-store'
+import AiConnection from '../components/AiConnection'
 import SmartTextSettings from '../components/SmartTextSettings'
 import { exportDictionary, importDictionary } from '../../../../packages/transcript-utils/dictionary.ts'
 import { invoke } from '@tauri-apps/api/core'
@@ -52,6 +53,7 @@ export function SettingsReact() {
         </div>
       </div>
     </section>
+    <AiConnection />
     <SmartTextSettings locale={settings.locale} options={{ mode: settings.writingMode, digits: settings.digits, normalizationEnabled: settings.normalizationEnabled, dictionaryEnabled: settings.dictionaryEnabled }} entries={dictionaryEntries.value}
       onOptionsChange={value => { settings.writingMode = value.mode; settings.digits = value.digits; settings.normalizationEnabled = value.normalizationEnabled; settings.dictionaryEnabled = value.dictionaryEnabled }}
       onSave={entry => replaceDictionary([...dictionaryEntries.value.filter(item => item.id !== entry.id), { ...entry, caseSensitive: !!entry.caseSensitive }])}

@@ -4,15 +4,11 @@ import { Captions, Minus, Plus, Square } from 'lucide-react'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { applySettings, settings, type CaptionState } from '../store'
-import { t } from '../i18n'
+import { aiErrorKey } from '../ai'
+import { t, type Key } from '../i18n'
 import { createCaptionQueue } from '../caption-queue'
 import { createCaptionReceiver, createCaptionRegistrationQueue } from '../caption-receiver'
 
-const errors = {
-  service_offline: 'caption_service_offline', model_missing: 'caption_model_missing',
-  timed_out: 'caption_timed_out', client_missing: 'caption_client_missing', request_failed: 'caption_request_failed',
-} as const
-type Failure = (typeof errors)[keyof typeof errors]
 const registerCaption = createCaptionRegistrationQueue()
 
 /** Matching script and recognition language need no translation. */
@@ -34,7 +30,7 @@ export default function CaptionWidget() {
   const [state, setState] = useState<CaptionState>()
   const [size, setSize] = useState(() => Math.max(14, Math.min(40, Number(localStorage.getItem('sttban.caption.size')) || 21)))
   const [translated, setTranslated] = useState('')
-  const [failure, setFailure] = useState<Failure>()
+  const [failure, setFailure] = useState<Key>()
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState(0)
   const scroll = useRef<HTMLDivElement>(null)
@@ -71,7 +67,7 @@ export default function CaptionWidget() {
       onResult: setTranslated,
       onError: error => {
         setTranslated('')
-        setFailure(typeof error === 'string' && Object.hasOwn(errors, error) ? errors[error as keyof typeof errors] : errors.request_failed)
+        setFailure(aiErrorKey(error))
       },
       onBusy: setBusy,
     })
