@@ -24,8 +24,11 @@ fn authorize_command(label: &str, allowed: CommandWindow) -> Result<(), String> 
 
 type Audio = Arc<Mutex<SessionAudio>>;
 
+/// Loaded model kept between sessions; a session takes it out and returns it with `release`.
+type SharedWorker = Arc<Mutex<Option<Worker>>>;
+
 #[derive(Default)]
-struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, captions: Mutex<CaptionBridge> }
+struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, captions: Mutex<CaptionBridge>, worker: SharedWorker }
 
 #[derive(Default)]
 struct CaptionBridge { main: Option<(String, Channel<Value>)>, widget: Option<(String, Channel<Value>)>, last_revision: Option<u64>, epoch: u64 }
@@ -199,24 +202,35 @@ fn model_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
 fn response(worker: &Worker) -> Result<Response, String> {
     match worker.responses.recv() { Ok(Response::Error(e)) => Err(e), Ok(r) => Ok(r), Err(_) => Err("Recognition worker stopped unexpectedly".into()) }
 }
-fn start_worker(app: &AppHandle, language: &str) -> Result<Worker, String> {
+fn load_worker(app: &AppHandle) -> Result<Worker, String> {
     let (asr, vad) = model_paths(app)?;
     let threads = thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(1);
     let worker = Worker::spawn_pinned(asr, vad, threads);
     if !matches!(response(&worker)?, Response::Ready { .. }) { return Err("Unexpected worker response while loading".into()); }
-    worker.commands.send(Command::Start { language: language.into(), beam: 1 }).map_err(|e| e.to_string())?;
-    if !matches!(response(&worker)?, Response::Started) { return Err("Could not start recognition".into()); }
     Ok(worker)
+}
+/// Take the shared loaded worker (waiting for a background load in progress), or load one, and start a stream.
+/// The worker is kept in `held` so the caller can return it with `release` whatever the outcome.
+fn start_worker<'a>(app: &AppHandle, shared: &SharedWorker, language: &str, held: &'a mut Option<Worker>) -> Result<&'a Worker, String> {
+    let pooled = shared.lock().map_err(|_| "Recognition worker unavailable")?.take();
+    let worker = held.insert(match pooled { Some(worker) => worker, None => load_worker(app)? });
+    worker.commands.send(Command::Start { language: language.into(), beam: 1 }).map_err(|e| e.to_string())?;
+    if !matches!(response(worker)?, Response::Started) { return Err("Could not start recognition".into()); }
+    Ok(worker)
+}
+/// Discard any open stream and keep the worker for the next session; drop it if it no longer answers.
+fn release(shared: &SharedWorker, worker: Worker) {
+    let reset = worker.commands.send(Command::Cancel).is_ok()
+        && matches!(worker.responses.recv_timeout(Duration::from_secs(10)), Ok(Response::Cancelled));
+    if reset { if let Ok(mut slot) = shared.lock() { *slot = Some(worker); } }
 }
 fn push(worker: &Worker, channel: &Channel<Value>, samples: Vec<f32>) -> Result<(), String> {
     worker.commands.send(Command::Push(samples)).map_err(|e| e.to_string())?;
     match response(worker)? { Response::Events(events) => { emit_events(channel, events); Ok(()) }, _ => Err("Unexpected recognition response".into()) }
 }
-fn finish(worker: Worker, channel: &Channel<Value>) -> Result<(), String> {
+fn finish(worker: &Worker, channel: &Channel<Value>) -> Result<(), String> {
     worker.commands.send(Command::Finish).map_err(|e| e.to_string())?;
-    match response(&worker)? { Response::Finished(events) => emit_events(channel, events), _ => return Err("Could not finalize recognition".into()) }
-    let _ = worker.commands.send(Command::Shutdown);
-    worker.thread.join().map_err(|_| "Recognition worker panicked".to_string())?;
+    match response(worker)? { Response::Finished(events) => emit_events(channel, events), _ => return Err("Could not finalize recognition".into()) }
     Ok(())
 }
 fn begin(state: &Controller, language: &str) -> Result<Arc<AtomicBool>, String> {
@@ -271,7 +285,7 @@ fn capture_live(channel: &Channel<Value>, source: Source, stop: &AtomicBool, mut
     capture.join()
 }
 
-fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool) -> Result<(), String> {
+fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>) -> Result<(), String> {
     // Start the decoder before model loading. Bounded read-ahead makes the first audio immediately playable.
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(256);
     let converted = AtomicBool::new(false);
@@ -295,8 +309,8 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
                 sender.send(samples.to_vec()).map_err(|_| "Transcription cancelled".into())
             })
         });
-        let recognition: Result<Worker, String> = (|| {
-            let worker = start_worker(app, language)?;
+        let recognition: Result<(), String> = (|| {
+            let worker = start_worker(app, shared, language, held)?;
             let mut reported = None;
             for samples in &receiver {
                 if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
@@ -306,22 +320,23 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
                     status(channel, "processing", code, "Transcribing file");
                     reported = Some(ffmpeg);
                 }
-                push(&worker, channel, samples)?;
+                push(worker, channel, samples)?;
             }
-            Ok(worker)
+            Ok(())
         })();
         drop(receiver);
         let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly")?;
-        let worker = recognition?;
+        recognition?;
         decoded?;
         status(channel, "processing", "finalizing", "Finalizing transcript");
-        finish(worker, channel)
+        finish(held.as_ref().ok_or("Recognition worker unavailable")?, channel)
     })
 }
 
-fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, stop: Arc<AtomicBool>, language: String, source: Source) {
+fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, shared: SharedWorker, stop: Arc<AtomicBool>, language: String, source: Source) {
     thread::spawn(move || {
         let mut began = false;
+        let mut held = None;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
             let path = if source == Source::File {
                 status(&channel, "loading", "choose_file", "Choose an audio or video file");
@@ -336,8 +351,8 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
             let kind = match source { Source::File => "file", Source::System => "system", Source::Microphone => "live" };
             let _ = channel.send(json!({"type":"start", "payload":{"kind":kind, "name":name}}));
             status(&channel, "loading", "loading_model", "Loading the speech model");
-            if let Some(path) = path { return transcribe_path(&app, &channel, &path, &language, &audio, &stop); }
-            let worker = start_worker(&app, &language)?;
+            if let Some(path) = path { return transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held); }
+            let worker = start_worker(&app, &shared, &language, &mut held)?;
             if stop.load(Ordering::Relaxed) { return finish(worker, &channel); }
             let consume = |samples: Vec<f32>| {
                 if source == Source::Microphone { audio.lock().map_err(|_| "Audio unavailable")?.push(&samples); }
@@ -357,6 +372,8 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
         if source == Source::System {
             if let Some(widget) = app.get_webview_window("captions") { let _ = widget.destroy(); }
         }
+        // After a panic the worker state is unknown, so it is dropped and the next session reloads.
+        if let (Ok(_), Some(worker)) = (&result, held.take()) { release(&shared, worker); }
         *active.lock().unwrap() = None;
         match result {
             Ok(Ok(())) => status(&channel, "idle", "done", "Ready"),
@@ -370,7 +387,7 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
 #[tauri::command]
 fn start_recording(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), stop, language, Source::Microphone); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone); Ok(())
 }
 #[tauri::command]
 async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
@@ -396,13 +413,13 @@ async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State
         cancel.store(true, Ordering::Relaxed);
         if let Ok(mut bridge) = app_for_cleanup.state::<Controller>().captions.lock() { bridge.widget = None; }
     });
-    launch(app, channel, state.active.clone(), state.audio.clone(), stop, language, Source::System);
+    launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::System);
     Ok(())
 }
 #[tauri::command]
 fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), stop, language, Source::File); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File); Ok(())
 }
 #[tauri::command]
 fn session_audio(window: tauri::WebviewWindow, state: State<'_, Controller>, start: usize) -> Result<tauri::ipc::Response, String> {
@@ -417,6 +434,14 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
 }
 fn main() {
     tauri::Builder::default().manage(Controller::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let shared = app.state::<Controller>().worker.clone();
+            // Preload under the lock so an early session waits instead of loading a second copy.
+            // A failure is ignored here; the next session retries and reports it.
+            thread::spawn(move || if let Ok(mut slot) = shared.lock() { if slot.is_none() { *slot = load_worker(&handle).ok(); } });
+            Ok(())
+        })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .on_window_event(|window, event| {
@@ -431,6 +456,30 @@ fn main() {
 #[cfg(test)]
 mod authorization_tests {
     use super::*;
+
+    fn fake_worker(alive: bool) -> Worker {
+        let (commands, command_rx) = std::sync::mpsc::sync_channel(8);
+        let (response_tx, responses) = std::sync::mpsc::sync_channel(8);
+        let thread = thread::spawn(move || {
+            if !alive { return; }
+            while let Ok(command) = command_rx.recv() {
+                if matches!(command, Command::Cancel) { let _ = response_tx.send(Response::Cancelled); }
+            }
+        });
+        Worker { commands, responses, thread }
+    }
+
+    #[test]
+    fn release_keeps_a_responsive_worker_and_drops_a_dead_one() {
+        let shared = SharedWorker::default();
+        release(&shared, fake_worker(true));
+        assert!(shared.lock().unwrap().is_some());
+        let dead = fake_worker(false);
+        while !dead.thread.is_finished() { thread::yield_now(); }
+        *shared.lock().unwrap() = None;
+        release(&shared, dead);
+        assert!(shared.lock().unwrap().is_none());
+    }
 
     #[test]
     fn caption_revision_ordering() {
