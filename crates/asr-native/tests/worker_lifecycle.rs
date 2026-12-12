@@ -52,3 +52,27 @@ fn pinned_worker_validation_cancel_and_restart() {
     send(Command::Shutdown);
     worker.thread.join().unwrap();
 }
+
+#[test]
+#[ignore = "opt-in: requires TINYASR_TEST_ASR and TINYASR_TEST_VAD pinned gzip artifacts"]
+fn pinned_worker_runs_two_sessions_in_a_row() {
+    let asr = PathBuf::from(std::env::var_os("TINYASR_TEST_ASR").expect("TINYASR_TEST_ASR"));
+    let vad = PathBuf::from(std::env::var_os("TINYASR_TEST_VAD").expect("TINYASR_TEST_VAD"));
+    let worker = Worker::spawn_pinned(asr, vad, 2);
+    let recv = || worker.responses.recv_timeout(Duration::from_secs(120)).expect("worker timed out");
+    let send = |command| worker.commands.send(command).unwrap();
+    assert!(matches!(recv(), Response::Ready { .. }));
+    for language in ["en", "fa"] {
+        send(Command::Start { language: language.into(), beam: 1 });
+        assert!(matches!(recv(), Response::Started));
+        send(Command::Push(vec![0.0; 16_000]));
+        assert!(matches!(recv(), Response::Events(_)));
+        send(Command::Finish);
+        assert!(matches!(recv(), Response::Finished(_)));
+        // The desktop host resets with Cancel after every session; it must be harmless after Finish.
+        send(Command::Cancel);
+        assert!(matches!(recv(), Response::Cancelled));
+    }
+    send(Command::Shutdown);
+    worker.thread.join().unwrap();
+}
