@@ -29,10 +29,11 @@ function ProviderFields({ provider }: { provider: AiProvider }) {
     } catch (error) { setResult({ good: false, key: aiErrorKey(error) }) }
   }
   const save = (nextModel = model) => saveProvider(provider.id, baseUrl, nextModel)
+  const storeKey = async () => { await saveKey(provider.id, key.trim()); setKey('') }
   const saveChanged = () => { if (baseUrl.trim() !== provider.baseUrl || model.trim() !== provider.model) void attempt(() => save()) }
   const online = (work: () => Promise<Key | void>) => {
     setBusy(true)
-    void attempt(async () => { await save(); return work() }).finally(() => setBusy(false))
+    void attempt(async () => { await save(); if (key.trim()) await storeKey(); return work() }).finally(() => setBusy(false))
   }
   const list = async () => { setModels(await invoke<string[]>('ai_list_models')) }
 
@@ -42,7 +43,7 @@ function ProviderFields({ provider }: { provider: AiProvider }) {
     <div className="setting setting-field"><div><label htmlFor="ai-key">{t('ai_key')}</label><p className="hint">{t(provider.keySaved ? 'ai_key_saved' : provider.local ? 'ai_key_optional' : 'ai_key_missing')}</p></div>
       <div className="actions">
         <Input id="ai-key" dir="ltr" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={key} onValueChange={setKey} />
-        <Button disabled={!key.trim() || !provider.origin} onClick={() => void attempt(async () => { await saveKey(provider.id, key.trim()); setKey('') })}>{t('ai_key_save')}</Button>
+        <Button disabled={!key.trim() || !provider.origin} onClick={() => void attempt(storeKey)}>{t('ai_key_save')}</Button>
         {provider.keySaved && <Button destructive onClick={() => void attempt(() => saveKey(provider.id, ''))}>{t('ai_key_delete')}</Button>}
       </div></div>
     <div className="setting setting-field"><div><label htmlFor="ai-model">{t('ai_model')}</label><p className="hint">{t('ai_model_note')}</p></div>

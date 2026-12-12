@@ -400,7 +400,9 @@ button.primary:active:not(:disabled), button.ghost:active:not(:disabled), .glass
 }
 
 .setting-field > .lg-input { flex: 0 1 24rem; max-width: none; }
-.setting-field .actions > .lg-input, .setting-field .actions > .lg-combobox { inline-size: min(100%, 15rem); }
+.setting-field > .actions { flex: 0 1 24rem; }
+.setting-field > .actions > .lg-input { flex: 1 1 11rem; max-width: none; }
+.setting-field > .actions > .lg-combobox { flex: 1 1 100%; }
 .ai-notice { flex: 1 1 14rem; }
 .ai-result { flex: 1 1 14rem; font-size: 13px; }
 .ai-good { color: var(--good); }

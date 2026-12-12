@@ -24,6 +24,7 @@ export default function SummaryPanel({ disabled }: { disabled: boolean }) {
   const run = () => void summarize(exportSelected('txt', settings.textVersion), template, language)
   async function start() {
     setNotice(undefined)
+    summary.error = ''
     try {
       await loadAiSettings()
       const provider = activeProvider()
