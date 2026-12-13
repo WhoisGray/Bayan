@@ -9,6 +9,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 pub mod parallel;
@@ -56,6 +57,8 @@ pub struct Worker {
     pub commands: SyncSender<Command>,
     pub responses: Receiver<Response>,
     pub thread: JoinHandle<()>,
+    /// The loaded models, set before Ready, so [`parallel::transcribe`] needs no second copy.
+    pub models: Arc<OnceLock<Models>>,
 }
 
 impl Worker {
@@ -72,12 +75,14 @@ impl Worker {
     fn spawn_inner(asr_path: PathBuf, vad_path: PathBuf, threads: usize, pinned: bool) -> Self {
         let (commands, command_rx) = mpsc::sync_channel(8);
         let (response_tx, responses) = mpsc::sync_channel(8);
+        let models = Arc::new(OnceLock::new());
+        let loaded = models.clone();
         let thread = thread::spawn(move || {
-            if let Err(e) = run(&asr_path, &vad_path, threads, pinned, command_rx, &response_tx) {
+            if let Err(e) = run(&asr_path, &vad_path, threads, pinned, &loaded, command_rx, &response_tx) {
                 let _ = response_tx.send(Response::Error(e));
             }
         });
-        Self { commands, responses, thread }
+        Self { commands, responses, thread, models }
     }
 
     /// Queue a command without blocking the calling thread.
@@ -127,15 +132,6 @@ fn load_models(asr_path: &Path, vad_path: &Path, pinned: bool) -> Result<Models,
     Models::load(Files { asr: &asr, vad: &vad }).map_err(|e| format!("model load failed: {e}"))
 }
 
-/// Load the pinned models on the calling thread, for [`parallel::transcribe`].
-pub fn load_pinned_models(asr_path: &Path, vad_path: &Path) -> Result<Models, String> {
-    let mut model = load_models(asr_path, vad_path, true)?;
-    // The pool serves one session at a time and the others run on their own thread, so it
-    // only adds speed when a single piece is left (or the recording is just one piece).
-    model.set_threads(thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-    Ok(model)
-}
-
 fn languages(language: &str) -> Result<&'static [&'static str], String> {
     match language {
         "auto" => Ok(&["en", "fa"]),
@@ -145,11 +141,12 @@ fn languages(language: &str) -> Result<&'static [&'static str], String> {
     }
 }
 
-fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands: Receiver<Command>, responses: &SyncSender<Response>) -> Result<(), String> {
+fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, loaded: &OnceLock<Models>, commands: Receiver<Command>, responses: &SyncSender<Response>) -> Result<(), String> {
     let mut model = load_models(asr_path, vad_path, pinned)?;
     // Avoid an unbounded thread request from the host; upstream defaults to one.
     let threads = threads.clamp(1, 64);
     model.set_threads(threads);
+    let model = loaded.get_or_init(|| model);
     responses.send(Response::Ready {
         engine_version: tinyasr::version(),
         languages: model.langs().iter().map(|s| (*s).to_owned()).collect(),
@@ -174,7 +171,7 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands:
                 } else {
                     let origin = Instant::now();
                     let options = Options { beam, clock: Some(Box::new(move || origin.elapsed().as_secs_f64())), ..Default::default() };
-                    *session = Some(Session::new(&model, langs, options));
+                    *session = Some(Session::new(model, langs, options));
                     Response::Started
                 }
             }
