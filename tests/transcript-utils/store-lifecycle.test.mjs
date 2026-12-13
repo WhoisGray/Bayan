@@ -78,12 +78,13 @@ test('pending native registrations are released on stop and restart registers on
     confirmReplacement = true
     await store.action('transcribe_file')
     const pickerChannel = channels.at(-1)
-    assert.deepEqual([store.settings.fastFiles, store.settings.fastWorkers], [false, 4], 'damaged settings fall back to defaults')
-    assert.deepEqual(fileWorkers, [0], 'Fast mode is off by default')
-    store.settings.fastFiles = true
+    assert.deepEqual([store.settings.fastFiles, store.settings.fastWorkers], [true, 4], 'damaged settings fall back to defaults')
+    assert.deepEqual(fileWorkers, [4], 'Fast mode is on by default')
     store.settings.fastWorkers = 2
     await store.action('transcribe_file')
-    assert.deepEqual(fileWorkers, [0, 2])
+    store.settings.fastFiles = false
+    await store.action('transcribe_file')
+    assert.deepEqual(fileWorkers, [4, 2, 0], 'zero workers selects the normal mode')
     channels.at(-1).onmessage({ type: 'status', payload: { state: 'idle', code: 'cancelled' } })
     pickerChannel.onmessage({ type: 'status', payload: { state: 'error', code: 'picker-error' } })
     assert.equal(store.status.value.code, 'picker-error')
