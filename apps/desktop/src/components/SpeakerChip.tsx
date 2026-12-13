@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button } from 'glisse'
+import { Button, Input } from 'glisse'
 import { MAX_SPEAKER_NAME, speakerOf } from '../../../../packages/transcript-utils/speakers.ts'
 import { t } from '../i18n'
 import { useStoreRevision, useStoreSelector } from '../react-store'
@@ -32,15 +32,17 @@ function SpeakerMenu({ id, segmentId, speakerId, onClose }: { id: string; segmen
   useEffect(() => setName(speaker?.name ?? ''), [speakerId, speaker?.name])
   const all = Object.entries(speakers.value).map(([value, { name }]) => ({ value, label: name }))
   const others = all.filter(({ value }) => value !== speakerId)
+  // The combobox keeps the text it was mounted with, so a rename or a merge needs a new one.
+  const names = JSON.stringify([speakerId, all])
   return <div id={id} className="speaker-menu" role="group" aria-label={t('speaker_options')}>
     {speaker && speakerId && <form onSubmit={event => { event.preventDefault(); renameSpeaker(speakerId, name) }}>
-      <div className="field"><label htmlFor={`${id}-name`}>{t('speaker_name')}</label><input id={`${id}-name`} dir="auto" autoFocus maxLength={MAX_SPEAKER_NAME} value={name} onChange={event => setName(event.target.value)} /></div>
+      <div className="field"><label htmlFor={`${id}-name`}>{t('speaker_name')}</label><Input id={`${id}-name`} size="sm" dir="auto" autoFocus maxLength={MAX_SPEAKER_NAME} value={name} onValueChange={setName} /></div>
       <Button type="submit" size="sm" disabled={!name.trim() || name.trim() === speaker.name}>{t('speaker_rename')}</Button>
     </form>}
     <div className="field"><label htmlFor={`${id}-change`}>{t('speaker_change')}</label>
-      <Select id={`${id}-change`} size="sm" value={speaker ? speakerId! : ''} items={[...all, { value: 'new', label: t('speaker_new') }]} onValueChange={value => setSegmentSpeaker(segmentId, value === 'new' ? undefined : value)} /></div>
+      <Select key={names} id={`${id}-change`} size="sm" value={speaker ? speakerId! : ''} items={[...all, { value: 'new', label: t('speaker_new') }]} onValueChange={value => setSegmentSpeaker(segmentId, value === 'new' ? undefined : value)} /></div>
     {speaker && speakerId && others.length > 0 && <div className="field"><label htmlFor={`${id}-merge`}>{t('speaker_merge')}</label>
-      <Select id={`${id}-merge`} size="sm" value="" items={others} onValueChange={value => mergeSpeakers(speakerId, value)} /></div>}
+      <Select key={names} id={`${id}-merge`} size="sm" value="" items={others} onValueChange={value => mergeSpeakers(speakerId, value)} /></div>}
     <div className="actions">
       <Button size="sm" disabled={!canUndoEdit.value} onClick={undoDisplayEdit}>{t('speaker_undo')}</Button>
       <Button size="sm" onClick={onClose}>{t('speaker_done')}</Button>

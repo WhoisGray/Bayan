@@ -1,5 +1,7 @@
 # Tasks
 
+Speakers and rename (2026-12-13): REVIEW. Model, exports, undo, history, stereo channels, meeting capture and detection pass automated tests, and file and detection workflows ran in the native debug app. Still open: record a real meeting on macOS, Windows and Linux, including the permission prompts, echo without headphones and long sessions; measure detection on real and Persian conversations with more than two people; build and time it on Intel Mac, Windows and Linux; test Opus stereo with ffmpeg; find out why the recognizer sometimes drops the end of a sentence in its final pass; settle the license of the WeSpeaker model before any bundling.
+
 History library (2026-12-13): REVIEW. Safe opening, migrations, commands, autosave and the History view pass automated tests and a scripted native run on macOS. Still open: save a real microphone, system-audio and file session; measure search with a large history; check file protection and behavior on Windows and Linux; decide on a retention option and on saving during a recording.
 
 AI provider layer and summaries (2026-12-12): REVIEW. Client, settings, keychain, consent, summaries and the caption move pass automated tests and a native run against a mock server. Still open: try Ollama, LM Studio, OpenRouter and OpenAI with real models and keys; judge Persian and English summary quality; translate live captions in the running app; save a summary through the native dialog; check keychain behavior on Windows and Linux.

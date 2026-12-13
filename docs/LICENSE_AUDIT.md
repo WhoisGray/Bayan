@@ -34,3 +34,14 @@ From crate metadata, not a legal review. All are compatible with GPL-3.0-or-late
 - Direct: `rusqlite` 0.32.1 (MIT) and `libc` 0.2 (MIT OR Apache-2.0, already locked).
 - New in the desktop lockfile: `libsqlite3-sys` 0.30.1 (MIT), `ahash`, `fallible-iterator`, `fallible-streaming-iterator`, `hashbrown` 0.14, `hashlink` and `vcpkg` (all MIT OR Apache-2.0).
 - `libsqlite3-sys` compiles the bundled SQLite 3.46.0, which is in the public domain.
+
+## Speaker detection (2026-12-13)
+
+From crate metadata and the publishers' statements, not a legal review. All are compatible with GPL-3.0-or-later.
+
+- Direct: `polyvoice` 1.0.0 (MIT), pinned exactly, without its `download`, ONNX Runtime and VBx features. `sha2` 0.10 (MIT OR Apache-2.0) was already locked.
+- New crates in the desktop lockfile: `polyvoice-kernels`, `realfft` and `winnow` 0.7 (MIT), and `matrixmultiply`, `ndarray`, `num-complex`, `primal-check`, `rawpointer`, `rten-base`, `rten-gemm`, `rten-parallel`, `rten-simd`, `rten-tensor`, `rustfft`, `ryf`, `strength_reduce`, `transpose`, `toml` 0.8 and its helper crates (MIT OR Apache-2.0).
+- Models, downloaded by the user from polyvoice's GitHub release `models-int8-v2` and not distributed with Bayan:
+  - `powerset_int8.onnx`, pyannote segmentation 3.0 converted to INT8, MIT, SHA-256 `175896d26f639933cd86906d2dd3e6796eddb23c1f719925a3949052da76183b`.
+  - `resnet34_int8.onnx`, WeSpeaker ResNet34 converted to INT8, SHA-256 `24b58559fefb2af624a5d371c43ebae891a9a8ca363b2f9e7c31fd8e440a36b3`. The release manifest says Apache-2.0, while WeSpeaker says its VoxCeleb models follow that dataset's CC BY 4.0. Bayan treats it as CC BY 4.0 and credits WeSpeaker and VoxCeleb in the READMEs. Bundling it would need this settled first.
+- sherpa-onnx (Apache-2.0) was considered and not used, because it adds the native ONNX Runtime library to every package.

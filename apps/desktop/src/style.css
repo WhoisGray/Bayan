@@ -349,7 +349,7 @@ html[lang=fa] .studio-intro h2 { max-width: none; line-height: 1.4; }
 .recent-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .summary-actions { flex-wrap: wrap; font-size: 12px; margin-block-start: 16px; }
 .live-desk { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
-.live-desk > :is(header,.transcript-panel,.privacy-note) { grid-column: 1/-1; }
+.live-desk > :is(header,.caption-panel,.transcript-panel,.privacy-note) { grid-column: 1/-1; }
 .live-desk .controls > :is(.field, .lg-button) { flex-basis: 100%; }
 .live-desk > .panel:not(.transcript-panel) { align-self: stretch; }
 .live-desk .panel-head { min-block-size: 60px; }
