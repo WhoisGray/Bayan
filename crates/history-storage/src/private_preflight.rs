@@ -3,8 +3,9 @@
 //! These checks are snapshots and cannot prevent replacement between inspection and
 //! SQLite's pathname-based open, including sidecar creation. They do not inspect
 //! parent directories, ACLs, mount behavior, or hostile processes under the same UID.
-//! An absent database is accepted; an existing empty/foreign database must still
-//! never be adopted without a separate trusted provenance mechanism.
+//! An absent database is accepted; `safe_open` separately checks whose file it is.
+//! A rollback journal is accepted under the same rules as the database, because
+//! refusing it would lock the user out of their history after a crash.
 
 use std::os::unix::fs::MetadataExt;
 use std::{fs, io, path::Path};
@@ -28,38 +29,34 @@ pub fn inspect_private_directory(dir: &Path, expected_uid: u32) -> io::Result<()
             "directory is not private",
         ));
     }
-    let db = dir.join("history.sqlite3");
-    match fs::symlink_metadata(db) {
+    let private_file = |name: &str| match fs::symlink_metadata(dir.join(name)) {
         Ok(metadata)
             if metadata.file_type().is_file()
                 && metadata.uid() == expected_uid
                 && metadata.mode() & 0o077 == 0
-                && metadata.nlink() == 1 => {}
-        Ok(_) => {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "database metadata is unsafe",
-            ))
+                && metadata.nlink() == 1 =>
+        {
+            Ok(true)
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    // Even a seemingly ordinary sidecar can contain unverified data or be live.
-    for name in [
-        "history.sqlite3-journal",
-        "history.sqlite3-wal",
-        "history.sqlite3-shm",
-    ] {
-        match fs::symlink_metadata(dir.join(name)) {
-            Ok(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "database sidecar requires review",
-                ))
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "database metadata is unsafe",
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    };
+    let database = private_file("history.sqlite3")?;
+    let journal = private_file("history.sqlite3-journal")?;
+    // The database never uses WAL, and a journal without its database is not ours.
+    let foreign = (journal && !database)
+        || ["history.sqlite3-wal", "history.sqlite3-shm"]
+            .iter()
+            .any(|name| fs::symlink_metadata(dir.join(name)).is_ok());
+    if foreign {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "database sidecar requires review",
+        ));
     }
     Ok(())
 }
@@ -135,11 +132,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_each_existing_sidecar_without_touching_it() {
+    fn rejects_each_sidecar_without_a_database_and_does_not_touch_it() {
         let d = TestDir::new();
         for suffix in ["-journal", "-wal", "-shm"] {
             let sidecar = d.0.join(format!("history.sqlite3{suffix}"));
             fs::write(&sidecar, b"untouched").unwrap();
+            fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o600)).unwrap();
             assert_eq!(
                 inspect_private_directory(&d.0, d.uid()).unwrap_err().kind(),
                 io::ErrorKind::AlreadyExists
@@ -175,6 +173,13 @@ mod tests {
             assert!(inspect_private_directory(&d.0, uid).is_err());
             fs::remove_file(sidecar).unwrap();
         }
+        let journal = d.0.join("history.sqlite3-journal");
+        fs::write(&journal, b"hot").unwrap();
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(inspect_private_directory(&d.0, uid).is_err());
+        fs::set_permissions(&journal, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(inspect_private_directory(&d.0, uid).is_ok());
+        fs::remove_file(journal).unwrap();
         assert_eq!(fs::read(&db).unwrap(), b"fixture");
         fs::remove_file(&db).unwrap();
         symlink("missing", &db).unwrap();

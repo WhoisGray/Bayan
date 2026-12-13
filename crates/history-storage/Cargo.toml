@@ -6,3 +6,6 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
