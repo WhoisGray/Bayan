@@ -1,5 +1,7 @@
 # Tasks
 
+Glass interface and transcript safety (2026-12-13): REVIEW. Automated tests and a Chromium check with sample data pass. Still open: view both glass modes in the native macOS window; answer the new-session and Clear questions there; check scrolling with a long transcript, the reduced-transparency fallback and text contrast; check Windows and Linux; replace the README screenshots.
+
 Fast mode for files (2026-12-13): REVIEW, experimental and on by default (owner's decision, 2026-12-13). Splitter, ordering, cancellation, language lock and the setting pass automated tests; speed and text were measured on synthetic English and clean single-speaker Persian. Still open: compare text and word times on real conversations and noisy recordings, in Persian and English; run it in the desktop app, including Cancel and choosing a second file; try files of an hour or more; check Windows and Linux. Reconsider the default if those differ much from the normal mode.
 
 System-wide dictation (2026-12-13): REVIEW. Automated tests pass, and the shortcut, indicator, tray and session exclusivity were exercised by hand on macOS, and the project owner reported that dictated speech lands in a text field. Still open: check English and Persian speech in several apps on macOS, including hold-to-talk and with the main window hidden; check the Accessibility flow from a fresh install; build and test on Windows, Linux X11 and Wayland, including the tray library and clipboard formats.
