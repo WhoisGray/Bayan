@@ -19,23 +19,32 @@ impl SessionAudio {
     }
 
     pub fn push(&mut self, samples: &[f32]) {
-        let room = MAX_SAMPLES.saturating_sub(self.samples.len());
+        self.mix(self.samples.len(), samples);
+    }
+
+    /// Adds sound at a position on the timeline. Two sources that run side by side overlap there.
+    pub fn mix(&mut self, start: usize, samples: &[f32]) {
+        let room = MAX_SAMPLES.saturating_sub(start);
         if samples.len() > room {
             self.truncated = true;
         }
-        for &sample in &samples[..samples.len().min(room)] {
+        let samples = &samples[..samples.len().min(room)];
+        let end = start + samples.len();
+        if !samples.is_empty() && end > self.samples.len() {
+            self.samples.resize(end, 0);
+            self.peak_bins.resize(end.div_ceil(256), 0);
+        }
+        for (i, &sample) in samples.iter().enumerate() {
             let value = if sample.is_finite() {
                 sample.clamp(-1.0, 1.0)
             } else {
                 0.0
             };
             let pcm = (value * i16::MAX as f32).round() as i16;
-            if self.samples.len() % 256 == 0 {
-                self.peak_bins.push(0);
-            }
-            let peak = self.peak_bins.last_mut().unwrap();
-            *peak = (*peak).max(pcm.unsigned_abs());
-            self.samples.push(pcm);
+            let mixed = &mut self.samples[start + i];
+            *mixed = mixed.saturating_add(pcm);
+            let peak = &mut self.peak_bins[(start + i) / 256];
+            *peak = (*peak).max(mixed.unsigned_abs());
         }
     }
 
@@ -45,6 +54,12 @@ impl SessionAudio {
 
     pub fn truncated(&self) -> bool {
         self.truncated
+    }
+
+    /// All samples, unless nothing was recorded or the end was not kept.
+    pub fn whole(&self) -> Option<Vec<f32>> {
+        (!self.samples.is_empty() && !self.truncated)
+            .then(|| self.samples.iter().map(|s| *s as f32 / 32_768.).collect())
     }
 
     /// Four seconds at most per IPC read, including while decoding.
@@ -108,6 +123,21 @@ mod tests {
         assert_eq!(next.len(), 64_000 * 2);
         assert_eq!(i16::from_le_bytes([next[0], next[1]]), 16_384);
         assert_eq!(audio.pcm(112_000).len(), 16_000 * 2);
+    }
+
+    #[test]
+    fn sources_side_by_side_are_mixed_on_one_timeline() {
+        let mut audio = SessionAudio::default();
+        audio.mix(0, &[0.5; 400]);
+        audio.mix(300, &[0.75; 300]);
+        audio.mix(700, &[0.25; 100]);
+        let level = |i: usize| i16::from_le_bytes(audio.pcm(i)[..2].try_into().unwrap());
+        assert_eq!([0, 299, 300, 399, 400, 599, 600, 699, 700].map(level), [16_384, 16_384, 32_767, 32_767, 24_575, 24_575, 0, 0, 8_192]);
+        assert_eq!((audio.samples.len(), audio.peak_bins.len(), audio.truncated()), (800, 4, false));
+        assert_eq!(audio.whole().unwrap()[0], 0.5);
+        audio.mix(MAX_SAMPLES, &[0.5]);
+        assert!(audio.whole().is_none() && SessionAudio::default().whole().is_none());
+        assert_eq!((audio.samples.len(), audio.truncated()), (800, true));
     }
 
     #[test]

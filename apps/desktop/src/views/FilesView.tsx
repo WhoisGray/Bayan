@@ -2,7 +2,7 @@ import { Select } from '../components/Select'
 import { Button } from 'glisse'
 import { FileAudio2, FileUp } from 'lucide-react'
 import { t, statusMessage, stateLabel } from '../i18n'
-import { action, active, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status } from '../store'
+import { action, active, channelSpeakers, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status } from '../store'
 import { useStoreRevision } from '../react-store'
 import TranscriptPanel from '../components/TranscriptPanel'
 
@@ -25,6 +25,8 @@ export default function FilesView() {
           <p>{t('home_privacy_value')}</p>
           <div className="controls center"><div className="field"><label htmlFor="file-language">{t('lang_label')}</label><Select id="file-language" value={language.value} disabled={active.value} items={[{ value: 'auto', label: t('lang_auto') }, { value: 'fa', label: t('lang_fa') }, { value: 'en', label: t('lang_en') }]} onValueChange={value => { language.value = value }} /></div>
             <Button variant="filled" disabled={active.value || !isDesktop} icon={<FileUp />} onClick={() => void action('transcribe_file')}>{t('files_choose')}</Button></div>
+          <label className="toggle"><input type="checkbox" checked={channelSpeakers.value} disabled={active.value} onChange={event => { channelSpeakers.value = event.target.checked }} /> {t('files_channels')}</label>
+          <p className="hint">{t('files_channels_note')}</p>
         </div>}
       {message && <p className={`message${s.state === 'error' ? ' error' : ''}`} role="status">
         {message}

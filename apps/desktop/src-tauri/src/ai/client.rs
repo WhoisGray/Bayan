@@ -213,7 +213,7 @@ fn api_error(status: u16, body: &str) -> AiError {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{io::{Read, Write}, net::TcpListener, sync::mpsc, thread};
 

@@ -32,6 +32,14 @@ To summarize, open the editor, choose a summary type and language, then press **
 
 To translate captions, select Persian or English as the caption language. An online provider then receives the caption text continuously while captions run. Bayan displays the original speech while the translation is being generated.
 
+### Speakers
+
+Bayan can show who said what. Click a speaker's name on a segment to rename them everywhere, give the segment to someone else, or merge two speakers. Every step can be undone, and exports include the names.
+
+- **Stereo files:** choose **Each channel is one speaker** before opening a recording with one person per channel.
+- **Meetings:** choose **Live transcription → Record a meeting**. Your microphone becomes "Me" and the computer's sound becomes "Others". Wear headphones, or your microphone picks them up too.
+- **Other recordings:** choose **Detect speakers** after transcription. The first time, Bayan asks before it downloads an 8.4 MB model from GitHub. Your audio stays on your computer.
+
 ### History
 
 Turn on **Settings → Save history** to keep finished transcripts with their word times, edits and summaries. It is off by default. Open **History** to search all transcripts, or to open, rename or delete one. Everything stays on your computer, but the saved text is not encrypted and audio is not saved. Turning history off keeps what is already there.
@@ -59,3 +67,5 @@ An Apple Silicon build has been installed locally, and the desktop file workflow
 ## Engine and license
 
 Bayan is maintained by [WhoisGray](https://github.com/WhoisGray). It includes [TinyASR at commit `5144cc9`](https://github.com/dkaraush/tinyasr/tree/5144cc9dc6251fc6f451d59f3431e1664ab07fc3) and checks the bundled Persian–English recognition and voice activity models against their pinned SHA-256 hashes. TinyASR and its models are licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and the [third-party license review](docs/LICENSE_AUDIT.md).
+
+Speaker detection uses [polyvoice](https://github.com/ekhodzitsky/polyvoice) (MIT) with [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT) and a [WeSpeaker](https://github.com/wenet-e2e/wespeaker) voice model trained on [VoxCeleb](https://www.robots.ox.ac.uk/~vgg/data/voxceleb/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), both converted to INT8 by the polyvoice project.

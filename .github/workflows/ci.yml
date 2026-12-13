@@ -46,6 +46,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo test --locked --manifest-path crates/audio-processing/Cargo.toml
       - run: cargo test --locked --manifest-path crates/file-audio/Cargo.toml
+      - run: cargo test --locked --manifest-path crates/diarization/Cargo.toml
   desktop-check:
     strategy:
       fail-fast: false

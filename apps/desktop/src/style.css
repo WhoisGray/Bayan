@@ -131,6 +131,19 @@ html[dir=rtl] .edit-history svg { transform: scaleX(-1); }
 .spoken.now, .word.now { background: color-mix(in srgb, var(--primary-container) 34%, transparent); color: var(--primary); }
 .seg.partial { border-style: dashed; opacity: .75; }
 .seg-meta { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--outline); margin-block-end: 6px; }
+.seg-meta:has(.speaker) { flex-wrap: wrap; }
+button.chip.speaker { cursor: pointer; }
+button.chip.speaker:hover { border-color: var(--outline); color: var(--on-surface); }
+.chip.speaker { max-inline-size: 100%; }
+.chip.speaker .dot { flex: none; }
+.chip.speaker bdi { overflow: hidden; text-overflow: ellipsis; }
+.detect-speakers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 18px; }
+.detect-speakers .message { flex-basis: 100%; margin: 0; }
+.speaker-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-low); }
+.speaker-menu form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.speaker-menu .field { inline-size: 12rem; }
+.speaker-menu .field input { inline-size: 100%; }
+.speaker-menu .actions { margin-inline-start: auto; }
 .seg-index { min-width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-high); font-size: 10px; }
 .seg-text { font-size: var(--transcript-size); line-height: 2; overflow-wrap: anywhere; white-space: pre-wrap; text-align: start; }
 .seg.fa .seg-text, .seg-text.fa { font-family: var(--stack-fa); }
@@ -336,7 +349,7 @@ html[lang=fa] .studio-intro h2 { max-width: none; line-height: 1.4; }
 .recent-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .summary-actions { flex-wrap: wrap; font-size: 12px; margin-block-start: 16px; }
 .live-desk { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
-.live-desk > :is(header,.transcript-panel,.privacy-note) { grid-column: 1/-1; }
+.live-desk > :is(header,.caption-panel,.transcript-panel,.privacy-note) { grid-column: 1/-1; }
 .live-desk .controls > :is(.field, .lg-button) { flex-basis: 100%; }
 .live-desk > .panel:not(.transcript-panel) { align-self: stretch; }
 .live-desk .panel-head { min-block-size: 60px; }

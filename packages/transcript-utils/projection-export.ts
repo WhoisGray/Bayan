@@ -1,5 +1,6 @@
-import { escapeVttText, exportTranscript, validateTranscript, type ExportFormat, type TextVersion, type Transcript } from './index.ts'
+import { escapeVttText, exportTranscript, namedSegments, validateTranscript, vttVoice, type ExportFormat, type TextVersion, type Transcript } from './index.ts'
 import { displaySegmentText, type DisplayProjection } from './projection.ts'
+import { speakerOf, speakerPrefix } from './speakers.ts'
 
 const time = (ms: number, separator: string) => {
   const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60
@@ -14,14 +15,14 @@ export function exportProjection(raw: Transcript, projection: DisplayProjection,
   validateTranscript(raw)
   if (version === 'original') return exportTranscript(raw, format, version)
   const segments = projection.segments.filter(segment => segment.units.length)
-  if (format === 'json') return JSON.stringify({ ...raw, textVersion: version, projection }, null, 2) + '\n'
+  if (format === 'json') return JSON.stringify({ ...raw, segments: namedSegments(raw), textVersion: version, projection }, null, 2) + '\n'
   if (format === 'csv' || format === 'tsv') {
     const delimiter = format === 'csv' ? ',' : '\t'
-    const rows: (string | number)[][] = [['segment_id', 'word_id', 'start_ms', 'end_ms', 'text', 'timing_status', 'join', 'source_word_ids', 'provenance', 'dictionary_entry_id']]
-    for (const segment of segments) for (const unit of segment.units) rows.push([segment.id, unit.id, unit.startMs, unit.endMs, unit.text, unit.edited ? 'needs-review' : 'original', String(unit.join), JSON.stringify(unit.sourceIds), unit.provenance, unit.entryId ?? ''])
+    const rows: (string | number)[][] = [['segment_id', 'word_id', 'start_ms', 'end_ms', 'text', 'timing_status', 'join', 'source_word_ids', 'provenance', 'dictionary_entry_id', 'speaker']]
+    for (const segment of segments) for (const unit of segment.units) rows.push([segment.id, unit.id, unit.startMs, unit.endMs, unit.text, unit.edited ? 'needs-review' : 'original', String(unit.join), JSON.stringify(unit.sourceIds), unit.provenance, unit.entryId ?? '', speakerOf(raw.speakers, segment.speakerId)?.name ?? ''])
     return rows.map(row => row.map(value => cell(value, delimiter)).join(delimiter)).join('\r\n') + '\r\n'
   }
-  if (format === 'txt' || format === 'md') return segments.map(displaySegmentText).join('\n\n') + (segments.length ? '\n' : '')
+  if (format === 'txt' || format === 'md') return segments.map(segment => speakerPrefix(raw, segment.speakerId) + displaySegmentText(segment)).join('\n\n') + (segments.length ? '\n' : '')
   if (format === 'srt' || format === 'vtt') {
     const rawSegments = new Map(raw.segments.map(segment => [segment.id, segment]))
     const separator = format === 'srt' ? ',' : '.'
@@ -35,7 +36,7 @@ export function exportProjection(raw: Transcript, projection: DisplayProjection,
       const firstWordRetained = rawSegment?.words[0] && segment.units[0].sourceIds.includes(rawSegment.words[0].id)
       const start = firstWordRetained ? segment.startMs : Math.max(segment.startMs, segment.units[0].startMs)
       const timing = `${time(start, separator)} --> ${time(end, separator)}`
-      return format === 'srt' ? `${i + 1}\n${timing}\n${content}` : `${timing}\n${escapeVttText(content)}`
+      return format === 'srt' ? `${i + 1}\n${timing}\n${speakerPrefix(raw, segment.speakerId)}${content}` : `${timing}\n${vttVoice(raw, segment.speakerId)}${escapeVttText(content)}`
     })
     return (format === 'vtt' ? 'WEBVTT\n\n' : '') + cues.join('\n\n') + (cues.length ? '\n' : '')
   }

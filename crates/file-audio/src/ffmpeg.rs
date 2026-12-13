@@ -116,6 +116,15 @@ pub fn decode(
     input: &Path,
     mut on_samples: impl FnMut(&[f32]) -> Result<(), String>,
 ) -> Result<AudioInfo, String> {
+    decode_channels::<1>(program, input, |[samples]| on_samples(samples))
+}
+
+/// Like `decode`, with one block for each of the `N` channels ffmpeg is asked for.
+pub(crate) fn decode_channels<const N: usize>(
+    program: &Path,
+    input: &Path,
+    mut on_samples: impl FnMut([&[f32]; N]) -> Result<(), String>,
+) -> Result<AudioInfo, String> {
     let input = std::fs::canonicalize(input).map_err(|e| format!("Unable to open audio: {e}"))?;
     if !input.is_file() {
         return Err("Audio input must be a regular file".into());
@@ -131,7 +140,9 @@ pub fn decode(
         .args(["-protocol_whitelist", "file,pipe"])
         .arg("-i")
         .arg(location)
-        .args(["-vn", "-sn", "-dn", "-map", "0:a:0", "-ac", "1", "-ar"])
+        .args(["-vn", "-sn", "-dn", "-map", "0:a:0", "-ac"])
+        .arg(N.to_string())
+        .arg("-ar")
         .arg(SAMPLE_RATE.to_string())
         .args(["-f", "f32le", "-acodec", "pcm_f32le", "pipe:1"])
         .stdin(Stdio::null())
@@ -161,7 +172,7 @@ pub fn decode(
 
     let mut bytes = vec![0_u8; READ_BYTES];
     let mut carry = 0_usize;
-    let mut samples: Vec<f32> = Vec::with_capacity(READ_BYTES / 4);
+    let mut blocks: [Vec<f32>; N] = std::array::from_fn(|_| Vec::with_capacity(READ_BYTES / 4 / N));
     let mut emitted = 0_u64;
     loop {
         let n = match stdout.read(&mut bytes[carry..]) {
@@ -171,22 +182,24 @@ pub fn decode(
             Err(e) => return Err(format!("ffmpeg read failed: {e}")),
         };
         let filled = carry + n;
-        let whole = filled / 4 * 4;
-        samples.clear();
-        samples.extend(bytes[..whole].chunks_exact(4).map(|b| {
-            let value = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-            if value.is_finite() {
-                value.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            }
-        }));
+        let whole = filled / (4 * N) * (4 * N);
+        for (i, block) in blocks.iter_mut().enumerate() {
+            block.clear();
+            block.extend(bytes[..whole].chunks_exact(4).skip(i).step_by(N).map(|b| {
+                let value = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                if value.is_finite() {
+                    value.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            }));
+        }
         bytes.copy_within(whole..filled, 0);
         carry = filled - whole;
-        if !samples.is_empty() {
+        if whole != 0 {
             // On error the Reaper drop stops ffmpeg.
-            on_samples(&samples)?;
-            emitted += samples.len() as u64;
+            on_samples(std::array::from_fn(|i| blocks[i].as_slice()))?;
+            emitted += blocks[0].len() as u64;
         }
     }
 

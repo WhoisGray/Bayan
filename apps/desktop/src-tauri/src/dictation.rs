@@ -256,19 +256,19 @@ fn record(app: &AppHandle, stop: &AtomicBool) -> (Vec<Value>, Result<(), String>
     });
     let mut held = None;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
-        let worker = crate::start_worker(app, &controller.worker, "auto", &mut held)?;
+        let worker = crate::start_worker(app, &controller.worker, "auto", 1, &mut held)?;
         if stop.load(Ordering::Relaxed) { return Ok(()); }
         let started = Instant::now();
         let consume = |samples: Vec<f32>| {
             if started.elapsed() >= MAX_RECORDING { stop.store(true, Ordering::Relaxed); }
-            crate::push(worker, &channel, samples)
+            crate::push(worker, &channel, None, samples)
         };
         let mut pcm = live_pcm::LivePcm::default();
-        let captured = crate::capture_live(&channel, Source::Microphone, stop, |samples| pcm.feed(&samples, &consume));
+        let captured = crate::capture_live(Some(&channel), Source::Microphone, stop, |samples| pcm.feed(&samples, &consume));
         app.state::<Dictation>().lock().machine.phase = Phase::Processing;
         show(app, "processing");
         let tail = pcm.flush(consume);
-        let finished = crate::finish(worker, &channel);
+        let finished = crate::finish(worker, &channel, None);
         captured.and(tail).and(finished)
     }));
     // After a panic the worker state is unknown, so it is dropped and the next session reloads.

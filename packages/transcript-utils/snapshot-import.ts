@@ -1,4 +1,5 @@
 import { validateTranscript, type Segment } from './index.ts'
+import { parseSpeakers, speakerOf, type Speakers } from './speakers.ts'
 
 const MAX_BYTES = 16 * 1024 * 1024
 const MAX_ITEMS = 100_000
@@ -14,18 +15,19 @@ const record = (v: unknown): v is Record<string, unknown> => v !== null && typeo
 const text = (v: unknown, limit: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= limit
 
 /** Import only committed raw words and associated edits, never saved projections or audio. */
-export function parseSessionSnapshot(json: string): { segments: Segment[]; edits: Record<string, string> } {
+export function parseSessionSnapshot(json: string): { segments: Segment[]; edits: Record<string, string>; speakers: Speakers } {
   if (json.length > MAX_BYTES || new TextEncoder().encode(json).length > MAX_BYTES) throw new Error('Snapshot exceeds 16 MiB')
   const data: unknown = JSON.parse(json)
   if (!record(data) || data.format !== 'bayan-session-snapshot' || data.version !== 1 || data.timing !== 'estimated' || data.timeUnit !== 'milliseconds' || !record(data.committed) || !Array.isArray(data.committed.segments) || !Array.isArray(data.edits)) throw new Error('Invalid snapshot schema')
   if (data.edits.length > MAX_EDITS) throw new Error('Snapshot has too many items')
-  return parseSessionParts(data.committed.segments, data.edits)
+  return parseSessionParts(data.committed.segments, data.edits, data.committed.speakers)
 }
 
 /** Checks raw words and the edits that refer to them, wherever they were stored. */
-export function parseSessionParts(rawSegments: unknown, rawEdits: unknown): { segments: Segment[]; edits: Record<string, string> } {
+export function parseSessionParts(rawSegments: unknown, rawEdits: unknown, rawSpeakers?: unknown): { segments: Segment[]; edits: Record<string, string>; speakers: Speakers } {
   if (!Array.isArray(rawSegments) || !Array.isArray(rawEdits)) throw new Error('Invalid session')
   if (rawSegments.length > MAX_ITEMS || rawEdits.length > MAX_ITEMS) throw new Error('Session has too many items')
+  const speakers = parseSpeakers(rawSpeakers)
   const ids = new Map<string, number>()
   let count = 0
   const segments: Segment[] = rawSegments.map((s: unknown) => {
@@ -35,7 +37,8 @@ export function parseSessionParts(rawSegments: unknown, rawEdits: unknown): { se
       ids.set(w.id, count - 1)
       return { id: w.id, text: w.text, startMs: w.startMs, endMs: w.endMs, ...(w.join === undefined ? {} : { join: w.join }) }
     })
-    return { id: s.id, startMs: s.startMs, endMs: s.endMs, words }
+    if (s.speakerId !== undefined && (typeof s.speakerId !== 'string' || !speakerOf(speakers, s.speakerId))) throw new Error('Invalid speaker reference')
+    return { id: s.id, startMs: s.startMs, endMs: s.endMs, words, ...(s.speakerId === undefined ? {} : { speakerId: s.speakerId }) }
   })
   validateTranscript({ segments })
   const edits: Record<string, string> = Object.create(null)
@@ -50,7 +53,7 @@ export function parseSessionParts(rawSegments: unknown, rawEdits: unknown): { se
     const key = edit.sourceIds.length === 1 ? edit.sourceIds[0] : JSON.stringify(edit.sourceIds)
     edits[key] = edit.text
   }
-  return { segments, edits }
+  return { segments, edits, speakers }
 }
 
 export const snapshotImportMaxBytes = MAX_BYTES

@@ -42,3 +42,14 @@ From crate metadata, not a legal review. All are compatible with GPL-3.0-or-late
 - Direct: `tauri-plugin-global-shortcut` 2.4.1 (Apache-2.0 OR MIT). On Windows and Linux only: `arboard` 3.7.0 (MIT OR Apache-2.0) and `enigo` 0.6.1 (MIT). The `tray-icon` feature of Tauri is now enabled.
 - New in the lockfile, all MIT OR Apache-2.0 unless noted: `byteorder-lite` (Unlicense OR MIT), `clipboard-win` and `error-code` (BSL-1.0), `crunchy`, `fax`, `nom`, `os_pipe`, `tiff`, `tree_magic_mini`, `wayland-protocols-wlr` and `xkbcommon` (MIT), `fixedbitset`, `foldhash` (Zlib), `gethostname` (Apache-2.0), `global-hotkey`, `half`, `hashbrown` 0.15, `image`, `keyboard-types`, `memmap2`, `moxcms` and `pxfm` (BSD-3-Clause OR Apache-2.0), `petgraph`, `quick-error`, `weezl`, `windows` 0.61 and its `windows-*` crates, `wl-clipboard-rs`, `x11rb`, `x11rb-protocol`, `xkeysym`, `zune-core` and `zune-jpeg` (the last three also Zlib).
 - On Linux the tray icon loads the system's AppIndicator library (LGPL) at run time. `xkbcommon` links the system's libxkbcommon (MIT), which GTK already needs.
+
+## Speaker detection (2026-12-13)
+
+From crate metadata and the publishers' statements, not a legal review. All are compatible with GPL-3.0-or-later.
+
+- Direct: `polyvoice` 1.0.0 (MIT), pinned exactly, without its `download`, ONNX Runtime and VBx features. `sha2` 0.10 (MIT OR Apache-2.0) was already locked.
+- New crates in the desktop lockfile: `polyvoice-kernels`, `realfft` and `winnow` 0.7 (MIT), and `matrixmultiply`, `ndarray`, `num-complex`, `primal-check`, `rawpointer`, `rten-base`, `rten-gemm`, `rten-parallel`, `rten-simd`, `rten-tensor`, `rustfft`, `ryf`, `strength_reduce`, `transpose`, `toml` 0.8 and its helper crates (MIT OR Apache-2.0).
+- Models, downloaded by the user from polyvoice's GitHub release `models-int8-v2` and not distributed with Bayan:
+  - `powerset_int8.onnx`, pyannote segmentation 3.0 converted to INT8, MIT, SHA-256 `175896d26f639933cd86906d2dd3e6796eddb23c1f719925a3949052da76183b`.
+  - `resnet34_int8.onnx`, WeSpeaker ResNet34 converted to INT8, SHA-256 `24b58559fefb2af624a5d371c43ebae891a9a8ca363b2f9e7c31fd8e440a36b3`. The release manifest says Apache-2.0, while WeSpeaker says its VoxCeleb models follow that dataset's CC BY 4.0. Bayan treats it as CC BY 4.0 and credits WeSpeaker and VoxCeleb in the READMEs. Bundling it would need this settled first.
+- sherpa-onnx (Apache-2.0) was considered and not used, because it adds the native ONNX Runtime library to every package.

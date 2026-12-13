@@ -18,7 +18,7 @@ before(async () => {
     // Serialized like the real bridge, so a call keeps what was sent at that moment.
     async invoke(command, args) {
       if (command === 'transcribe_file') { let index = 0; asr = message => callbacks.get(args.channel.id)({ index: index++, message }); return }
-      if (!command.startsWith('history_')) return command === 'ffmpeg_status' ? { available: false, version: null } : {}
+      if (!/^(history|speakers)_/.test(command)) return command === 'ffmpeg_status' ? { available: false, version: null } : {}
       calls.push([command, JSON.parse(JSON.stringify(args ?? {}))])
       return reply(command, args)
     },
@@ -73,7 +73,7 @@ test('a session is saved once when it finishes, then its edits and summary follo
   history.history.enabled = true
   assert.equal(await transcribe('meeting.mp3', ['hello', 'world']), 0)
   const [{ session }] = named('history_save')
-  assert.deepEqual({ ...session, id: '' }, { id: '', title: 'meeting.mp3', source: 'file', language: 'en', durationMs: 2000,
+  assert.deepEqual({ ...session, id: '' }, { id: '', title: 'meeting.mp3', source: 'file', language: 'en', durationMs: 2000, speakers: {},
     segments: [{ id: 's1', startMs: 0, endMs: 2000, words: [{ id: 's1w1', text: 'hello', startMs: 0, endMs: 1000 }, { id: 's1w2', text: 'world', startMs: 1000, endMs: 2000 }] }] })
   assert.equal(history.history.savedId, session.id)
   await settle(350)
@@ -87,9 +87,9 @@ test('a session is saved once when it finishes, then its edits and summary follo
   await settle(350)
   assert.equal(named('history_save').length, 1)
   assert.deepEqual(named('history_update').map(({ id, revision }) => { assert.equal(id, session.id); return revision }), [
-    { edits: [], editedText: 'hello world', summary: null },
-    { edits: [{ sourceIds: ['s1w1'], text: 'hey' }], editedText: 'hey world', summary: null },
-    { edits: [{ sourceIds: ['s1w1'], text: 'hey' }], editedText: 'hey world', summary: { text: 'full', truncated: true } },
+    { edits: [], editedText: 'hello world', summary: null, segments: null, speakers: {} },
+    { edits: [{ sourceIds: ['s1w1'], text: 'hey' }], editedText: 'hey world', summary: null, segments: null, speakers: {} },
+    { edits: [{ sourceIds: ['s1w1'], text: 'hey' }], editedText: 'hey world', summary: { text: 'full', truncated: true }, segments: null, speakers: {} },
   ])
 })
 
@@ -141,12 +141,145 @@ test('opening restores words, edits and summary without writing them back', asyn
   assert.deepEqual(calls.map(([command]) => command), ['history_get'])
   store.edits.value = {}
   await settle(350)
-  assert.deepEqual(named('history_update')[0], { id: 'old', revision: { edits: [], editedText: 'سلام دنیا', summary: { text: 'خلاصه', truncated: true } } })
+  assert.deepEqual(named('history_update')[0], { id: 'old', revision: { edits: [], editedText: 'سلام دنیا', summary: { text: 'خلاصه', truncated: true }, segments: null, speakers: {} } })
   // Deleting the open session keeps its text on screen and never saves it again.
   await history.deleteSession('old')
   store.edits.value = { a: 'x' }
   await settle(350)
   assert.deepEqual([named('history_update').length, named('history_save').length, store.committed.value.length], [1, 0, 1])
+})
+
+/** Two channels that are recognized side by side. */
+async function conversation(kind = 'file') {
+  await store.action('transcribe_file')
+  const word = (text, start, end) => ({ text, start, end, join: false })
+  const hear = (speaker, type, ...words) => asr({ type: 'event', speaker, payload: type === 'commit' ? { type, words } : { type, open: words, tail: [] } })
+  asr({ type: 'start', payload: { kind, name: 'call.wav' } })
+  asr({ type: 'status', payload: { state: 'processing' } })
+  hear(0, 'partial', word('hel', 0, 1)); hear(1, 'partial', word('hi', 0.5, 1))
+  assert.deepEqual([store.partial.value.map(w => w.text), store.exportSelected('txt', 'original', true).trim()], [['hel', 'hi'], 'hel\n\nhi'])
+  hear(0, 'commit', word('hello', 0, 1))
+  assert.deepEqual(store.partial.value.map(w => w.text), ['hi'], 'the other speaker keeps their provisional words')
+  hear(0, 'commit', word('bye', 2, 3)); hear(1, 'commit', word('hi', 0.5, 1.5))
+  store.renameSpeaker('sp1', 'Too early')
+  asr({ type: 'status', payload: { state: 'idle', code: 'done' } })
+  await settle(350)
+}
+const text = () => store.exportSelected('txt', 'original').trim().split('\n\n')
+
+test('speakers can be renamed, changed and merged, every step can be undone, and history follows', async () => {
+  history.history.enabled = true
+  store.settings.locale = 'en'
+  await conversation()
+  const first = ['Speaker 1: hello', 'Speaker 2: hi', 'Speaker 1: bye']
+  assert.deepEqual([text(), store.separateChannels.value], [first, true])
+  store.setDisplayEdit({ id: 's1w1', sourceIds: ['s1w1'] }, 'hey')
+  store.renameSpeaker('sp1', '  Sara\n')
+  const renamed = ['Sara: hello', 'Speaker 2: hi', 'Sara: bye']
+  assert.deepEqual(text(), renamed)
+  await settle(350)
+  const last = () => named('history_update').at(-1).revision
+  assert.deepEqual([last().segments, last().speakers.sp1.name], [null, 'Sara'], 'a rename does not resend the words')
+  const [hello, hi] = store.committed.value.map(segment => segment.id)
+  store.setSegmentSpeaker(hello)
+  store.setSegmentSpeaker(hi, 'sp1')
+  const changed = ['Speaker 3: hello', 'Sara: hi', 'Sara: bye']
+  assert.deepEqual(text(), changed)
+  store.mergeSpeakers('sp1', 'sp3')
+  assert.deepEqual([text(), Object.keys(store.speakers.value)], [['Speaker 3: hello', 'Speaker 3: hi', 'Speaker 3: bye'], ['sp2', 'sp3']])
+  await settle(350)
+  assert.deepEqual(last().segments.map(segment => segment.speakerId), ['sp3', 'sp3', 'sp3'])
+  for (const expected of [changed, ['Speaker 3: hello', 'Speaker 2: hi', 'Sara: bye'], renamed, first]) { store.undoDisplayEdit(); assert.deepEqual(text(), expected) }
+  assert.match(store.exportSelected('txt', 'edited'), /^Speaker 1: hey\n/)
+  store.undoDisplayEdit()
+  assert.match(store.exportSelected('txt', 'edited'), /^Speaker 1: hello\n/)
+  for (let i = 0; i < 5; i++) store.redoDisplayEdit()
+  assert.match(store.exportSelected('txt', 'edited'), /^Speaker 3: hey\n/)
+  store.undoDisplayEdit()
+  store.renameSpeaker('sp3', ' '); store.renameSpeaker('sp9', 'x'); store.setSegmentSpeaker(hello, 'sp3'); store.setSegmentSpeaker('none', 'sp2'); store.mergeSpeakers('sp3', 'sp3')
+  assert.equal(store.canRedoEdit.value, true, 'calls that change nothing keep the redo step')
+  assert.deepEqual(text(), changed)
+})
+
+test('turns found in the audio split segments in one undoable step', async () => {
+  history.history.enabled = false
+  store.settings.locale = 'fa'
+  await transcribe('a.mp3', ['one', 'two', 'three'])
+  store.setDisplayEdit({ id: 's1w2', sourceIds: ['s1w2'] }, 'TWO')
+  store.applyTurns([{ startMs: 0, endMs: 1000, speaker: 0 }, { startMs: 1000, endMs: 3000, speaker: 1 }])
+  assert.deepEqual(store.exportSelected('txt', 'edited').trim().split('\n\n'), ['گویندهٔ ۱: one', 'گویندهٔ ۲: TWO three'])
+  store.undoDisplayEdit()
+  assert.deepEqual([store.exportSelected('txt', 'edited').trim(), Object.keys(store.speakers.value)], ['one TWO three', []])
+  store.settings.locale = 'en'
+})
+
+test('the speaker model is downloaded only after the user agrees, and late results are dropped', async () => {
+  history.history.enabled = false
+  const { detection, detectSpeakers, downloadModel, detectionErrorKey } = await server.ssrLoadModule('/src/speaker-detection.ts')
+  const { default: DetectSpeakers } = await server.ssrLoadModule('/src/components/DetectSpeakers.tsx')
+  const names = () => calls.map(([command]) => command)
+  const shown = () => renderToStaticMarkup(createElement(DetectSpeakers))
+  let ready = false, result = [{ startMs: 0, endMs: 1000, speaker: 0 }, { startMs: 1000, endMs: 3000, speaker: 1 }]
+  reply = command => {
+    if (command === 'speakers_model') return { ready, host: 'github.com', bytes: 8414314 }
+    if (command === 'speakers_download') { ready = true; return null }
+    return result
+  }
+  await transcribe('a.mp3', ['one', 'two', 'three'])
+  assert.equal(shown(), '', 'nothing to offer without audio')
+  store.audio.seconds = 3
+  assert.ok(shown().includes('Detect speakers'))
+  await downloadModel()
+  assert.deepEqual(names(), [], 'no download without the question')
+  await detectSpeakers()
+  assert.deepEqual([names(), detection.asking.host, detection.state], [['speakers_model'], 'github.com', ''])
+  detection.asking = null
+  await downloadModel()
+  assert.deepEqual(names(), ['speakers_model'], 'declined')
+  await detectSpeakers()
+  await downloadModel()
+  assert.deepEqual(names(), ['speakers_model', 'speakers_model', 'speakers_download', 'speakers_model', 'speakers_detect'])
+  assert.deepEqual(text(), ['Speaker 1: one', 'Speaker 2: two three'])
+  result = []
+  await detectSpeakers()
+  assert.deepEqual([detection.message, text().length], ['detect_none', 2])
+  reply = () => Promise.reject('offline')
+  await detectSpeakers()
+  assert.deepEqual([detection.message, detection.state], ['detect_error_offline', ''])
+  reply = command => { if (command === 'speakers_model') return { ready, host: '', bytes: 0 }; store.clearTranscript(); return [{ startMs: 0, endMs: 9000, speaker: 0 }] }
+  await detectSpeakers()
+  assert.deepEqual(store.speakers.value, {})
+  for (const code of ['busy', 'no_audio', 'models_missing', 'timed_out', 'download_failed', 'wrong_file', 'storage_failed']) {
+    assert.equal(detectionErrorKey(code), `detect_error_${code}`)
+    for (const locale of ['en', 'fa']) { store.settings.locale = locale; assert.ok(i18n.t(`detect_error_${code}`)) }
+  }
+  store.settings.locale = 'en'
+  assert.equal(detectionErrorKey({}), 'detect_error_detection_failed')
+})
+
+test('in a meeting the microphone is me and the system is the others', async () => {
+  history.history.enabled = true
+  store.settings.locale = 'en'
+  await conversation('meeting')
+  assert.deepEqual(text(), ['Me: hello', 'Others: hi', 'Me: bye'])
+  for (const [locale, options, meeting] of [['en', 'Speaker options', 'Record a meeting'], ['fa', 'گزینه‌های گوینده', 'ضبط جلسه']]) {
+    store.settings.locale = locale
+    const live = renderToStaticMarkup(createElement((await server.ssrLoadModule('/src/views/LiveView.tsx')).default))
+    assert.equal(live.match(/<bdi>Others<\/bdi>/g).length, 1)
+    assert.ok(live.includes(meeting))
+    assert.equal(renderToStaticMarkup(createElement((await server.ssrLoadModule('/src/views/EditorView.tsx')).default)).split(`title="${options}"`).length - 1, 3)
+  }
+  store.settings.locale = 'en'
+  const [{ session }] = named('history_save')
+  assert.deepEqual([session.source, session.durationMs, session.speakers.sp2.name], ['meeting', 3000, 'Others'])
+  // The saved session opens with the same speakers, and opening writes nothing.
+  const transcript = JSON.parse(store.exportSelected('json', 'original'))
+  reply = command => command === 'history_get' ? { ...stored, source: 'meeting', segments: session.segments, speakers: session.speakers, edits: [] } : null
+  calls = []
+  await history.openSession('old', () => true)
+  await settle(350)
+  assert.deepEqual(JSON.parse(store.exportSelected('json', 'original')).speakers, transcript.speakers)
+  assert.deepEqual(calls.map(([command]) => command), ['history_get'])
 })
 
 test('opening asks before replacing unsaved text, and refuses damaged data or a running session', async () => {

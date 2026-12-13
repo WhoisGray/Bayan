@@ -47,13 +47,80 @@ pub struct AudioInfo {
 /// `on_backend` is called with `Native` first and with `Ffmpeg` if the fallback starts.
 pub fn decode_auto(
     path: &Path,
-    mut on_backend: impl FnMut(Backend),
+    on_backend: impl FnMut(Backend),
     mut on_samples: impl FnMut(&[f32]) -> Result<(), String>,
+) -> Result<AudioInfo, String> {
+    decode_with_fallback::<1>(path, on_backend, |[samples]| on_samples(samples))
+}
+
+/// Like `decode_auto`, but keeps the two channels of a stereo file apart. Both blocks passed
+/// to `on_samples` cover the same time. Files with another number of channels are refused,
+/// except that ffmpeg, which is used only for formats not read natively, converts them.
+pub fn decode_split(
+    path: &Path,
+    on_backend: impl FnMut(Backend),
+    mut on_samples: impl FnMut(&[f32], &[f32]) -> Result<(), String>,
+) -> Result<AudioInfo, String> {
+    decode_with_fallback::<2>(path, on_backend, |[left, right]| on_samples(left, right))
+}
+
+const WINDOW: usize = SAMPLE_RATE as usize / 2;
+/// One minute of sound is enough to tell whether the channels differ.
+const COMPARED_WINDOWS: usize = 120;
+
+/// Whether a file has two channels that carry different sound, so that each can be one person.
+/// False for mono files and for stereo files whose channels are copies at any volume.
+pub fn separate_channels(path: &Path, keep_going: impl Fn() -> bool) -> Result<bool, String> {
+    let (mut heard, mut different, mut count) = (0, 0, 0);
+    let (mut left_energy, mut right_energy, mut product) = (0_f64, 0_f64, 0_f64);
+    let mut enough = false;
+    let result = decode_split(
+        path,
+        |_| {},
+        |left, right| {
+            if !keep_going() {
+                return Err("Transcription cancelled".into());
+            }
+            for (&l, &r) in left.iter().zip(right) {
+                let (l, r) = (l as f64, r as f64);
+                left_energy += l * l;
+                right_energy += r * r;
+                product += l * r;
+                count += 1;
+                if count == WINDOW {
+                    // Quieter than about -46 dB in both channels is silence.
+                    if left_energy.max(right_energy) > WINDOW as f64 * 0.005 * 0.005 {
+                        heard += 1;
+                        // Squared correlation: 1 for copies, near 0 for different voices or one silent side.
+                        if product * product <= 0.5 * left_energy * right_energy {
+                            different += 1;
+                        }
+                    }
+                    (left_energy, right_energy, product, count) = (0., 0., 0., 0);
+                }
+            }
+            enough = heard >= COMPARED_WINDOWS;
+            if enough { Err("compared".into()) } else { Ok(()) }
+        },
+    );
+    match result {
+        Err(error) if !enough && error != NOT_STEREO => Err(error),
+        Err(error) if error == NOT_STEREO => Ok(false),
+        _ => Ok(different * 5 > heard),
+    }
+}
+
+const NOT_STEREO: &str = "The file does not have two channels";
+
+fn decode_with_fallback<const N: usize>(
+    path: &Path,
+    mut on_backend: impl FnMut(Backend),
+    mut on_samples: impl FnMut([&[f32]; N]) -> Result<(), String>,
 ) -> Result<AudioInfo, String> {
     let mut emitted = false;
     let mut callback_failed = false;
     on_backend(Backend::Native);
-    let native = decode_file(path, |samples| {
+    let native = decode_native(path, |samples| {
         emitted = true;
         on_samples(samples).map_err(|e| {
             callback_failed = true;
@@ -62,13 +129,13 @@ pub fn decode_auto(
     });
     let error = match native {
         Ok(info) => return Ok(info),
-        Err(e) if emitted || callback_failed => return Err(e),
+        Err(e) if emitted || callback_failed || e == NOT_STEREO => return Err(e),
         Err(e) => e,
     };
     match ffmpeg::locate() {
         Some(program) => {
             on_backend(Backend::Ffmpeg);
-            ffmpeg::decode(&program, path, on_samples)
+            ffmpeg::decode_channels(&program, path, on_samples)
                 .map_err(|e| format!("{e} (native decoder: {error})"))
         }
         None => Err(format!(
@@ -83,6 +150,14 @@ pub fn decode_auto(
 pub fn decode_file(
     path: &Path,
     mut on_samples: impl FnMut(&[f32]) -> Result<(), String>,
+) -> Result<AudioInfo, String> {
+    decode_native::<1>(path, |[samples]| on_samples(samples))
+}
+
+/// `N` is 1 for a mono mix or 2 for separate stereo channels.
+fn decode_native<const N: usize>(
+    path: &Path,
+    mut on_samples: impl FnMut([&[f32]; N]) -> Result<(), String>,
 ) -> Result<AudioInfo, String> {
     let file = File::open(path).map_err(|e| format!("Unable to open audio: {e}"))?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
@@ -112,7 +187,7 @@ pub fn decode_file(
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("Unsupported audio codec: {e}"))?;
-    let mut converter: Option<Converter> = None;
+    let mut converters: Option<[Converter; N]> = None;
     let mut channels = 0;
     let mut rate = 0;
     loop {
@@ -142,33 +217,73 @@ pub fn decode_file(
         {
             return Err("Unsupported channel count or sample rate".into());
         }
-        if converter.is_none() {
+        if converters.is_none() {
             channels = current_channels;
             rate = spec.rate;
-            converter = Some(Converter::new(rate)?);
+            if N > 1 && channels != N {
+                return Err(NOT_STEREO.into());
+            }
+            let mut made = Vec::with_capacity(N);
+            for _ in 0..N {
+                made.push(Converter::new(rate)?);
+            }
+            converters = made.try_into().ok();
         } else if rate != spec.rate || channels != current_channels {
             return Err("Audio format changes within the file are not supported".into());
         }
         let mut samples = SampleBuffer::<f32>::new(audio.capacity() as u64, spec);
         samples.copy_interleaved_ref(audio);
-        let mut mono = Vec::with_capacity(samples.samples().len() / channels);
-        for frame in samples.samples().chunks_exact(channels) {
-            let sum = frame
-                .iter()
-                .map(|s| if s.is_finite() { *s } else { 0.0 })
-                .sum::<f32>();
-            mono.push((sum / channels as f32).clamp(-1.0, 1.0));
+        let converters = converters.as_mut().ok_or("Resampler setup failed")?;
+        let mut blocks: [Vec<f32>; N] = std::array::from_fn(|_| Vec::new());
+        // Mixes all channels when N is 1; otherwise each output takes one channel.
+        let width = channels / N;
+        for (i, (converter, block)) in converters.iter_mut().zip(&mut blocks).enumerate() {
+            let input: Vec<f32> = samples
+                .samples()
+                .chunks_exact(channels)
+                .map(|frame| {
+                    let sum = frame[i * width..(i + 1) * width]
+                        .iter()
+                        .map(|s| if s.is_finite() { *s } else { 0.0 })
+                        .sum::<f32>();
+                    (sum / width as f32).clamp(-1.0, 1.0)
+                })
+                .collect();
+            converter.push(&input, &mut collect(block))?;
         }
-        converter.as_mut().unwrap().push(&mono, &mut on_samples)?;
+        send(&blocks, &mut on_samples)?;
     }
-    let mut converter = converter.ok_or("Audio file contains no decodable samples")?;
-    converter.finish(&mut on_samples)?;
+    let mut converters = converters.ok_or("Audio file contains no decodable samples")?;
+    let mut blocks: [Vec<f32>; N] = std::array::from_fn(|_| Vec::new());
+    for (converter, block) in converters.iter_mut().zip(&mut blocks) {
+        converter.finish(&mut collect(block))?;
+    }
+    send(&blocks, &mut on_samples)?;
     Ok(AudioInfo {
         source_rate: rate,
         source_channels: channels,
-        output_samples: converter.emitted,
+        output_samples: converters[0].emitted,
         backend: Backend::Native,
     })
+}
+
+fn collect(block: &mut Vec<f32>) -> impl FnMut(&[f32]) -> Result<(), String> + '_ {
+    |samples| {
+        block.extend_from_slice(samples);
+        Ok(())
+    }
+}
+/// Passes on converted samples in small blocks. All channels have the same length.
+fn send<const N: usize>(
+    blocks: &[Vec<f32>; N],
+    on_samples: &mut impl FnMut([&[f32]; N]) -> Result<(), String>,
+) -> Result<(), String> {
+    let len = blocks[0].len();
+    for start in (0..len).step_by(BLOCK) {
+        let end = (start + BLOCK).min(len);
+        on_samples(std::array::from_fn(|i| &blocks[i][start..end]))?;
+    }
+    Ok(())
 }
 
 struct Converter {
@@ -374,6 +489,76 @@ mod tests {
             .unwrap()
             .0;
         assert!((peak as isize - 8_000).abs() < 3);
+    }
+    /// A 16-bit stereo WAV from one function per channel of time in seconds.
+    fn stereo(name: &str, rate: u32, seconds: u32, channels: &[&dyn Fn(f64) -> f64]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("sttban-{name}-{}.wav", std::process::id()));
+        let count = channels.len() as u32;
+        let size = rate * seconds * count * 2;
+        let mut bytes = Vec::new();
+        bytes.extend(b"RIFF");
+        bytes.extend((36 + size).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16_u32.to_le_bytes());
+        bytes.extend(1_u16.to_le_bytes());
+        bytes.extend((count as u16).to_le_bytes());
+        bytes.extend(rate.to_le_bytes());
+        bytes.extend((rate * count * 2).to_le_bytes());
+        bytes.extend((count as u16 * 2).to_le_bytes());
+        bytes.extend(16_u16.to_le_bytes());
+        bytes.extend(b"data");
+        bytes.extend(size.to_le_bytes());
+        for i in 0..rate * seconds {
+            for channel in channels {
+                bytes.extend(((channel(i as f64 / rate as f64) * 32_767.) as i16).to_le_bytes());
+            }
+        }
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+    fn tone(hertz: f64, level: f64) -> impl Fn(f64) -> f64 {
+        move |t| (t * hertz * std::f64::consts::TAU).sin() * level
+    }
+    #[test]
+    fn split_keeps_each_channel_apart_and_aligned() {
+        for rate in [16_000, 44_100] {
+            let pulse = |at: f64| move |t: f64| if (t - at).abs() < 0.5 / rate as f64 { 0.8 } else { 0. };
+            let path = stereo(&format!("split-{rate}"), rate, 1, &[&pulse(0.25), &pulse(0.75)]);
+            let mut channels = [Vec::new(), Vec::new()];
+            let info = decode_split(&path, |_| {}, |left, right| {
+                assert_eq!(left.len(), right.len());
+                channels[0].extend_from_slice(left);
+                channels[1].extend_from_slice(right);
+                Ok(())
+            })
+            .unwrap();
+            std::fs::remove_file(path).unwrap();
+            assert_eq!((info.source_channels, info.output_samples), (2, 16_000));
+            for (channel, expected) in channels.iter().zip([4_000_isize, 12_000]) {
+                let peak = (0..channel.len()).max_by(|a, b| channel[*a].abs().total_cmp(&channel[*b].abs())).unwrap();
+                assert!((peak as isize - expected).abs() < 3, "rate={rate} peak={peak}");
+                assert_eq!(channel.len(), 16_000);
+            }
+        }
+    }
+    #[test]
+    fn recognizes_files_with_a_person_on_each_channel() {
+        let turns = |first: bool| move |t: f64| if ((t as u32 / 2) % 2 == 0) == first { tone(220., 0.3)(t) } else { 0. };
+        let check = |name: &str, channels: &[&dyn Fn(f64) -> f64]| {
+            let path = stereo(name, 16_000, 8, channels);
+            let result = separate_channels(&path, || true);
+            assert!(separate_channels(&path, || false).is_err() || channels.len() == 1);
+            std::fs::remove_file(path).unwrap();
+            result.unwrap()
+        };
+        assert!(check("turns", &[&turns(true), &turns(false)]));
+        assert!(check("one-sided", &[&tone(220., 0.3), &|_| 0.]));
+        assert!(check("at-once", &[&tone(220., 0.3), &tone(330., 0.3)]));
+        assert!(!check("copies", &[&tone(220., 0.3), &tone(220., 0.3)]));
+        assert!(!check("quieter-copy", &[&tone(220., 0.4), &tone(220., 0.1)]));
+        assert!(!check("silence", &[&|_| 0., &|_| 0.]));
+        assert!(!check("mono", &[&tone(220., 0.3)]));
+        assert!(separate_channels(Path::new("nonexistent.wav"), || true).is_err());
     }
     #[test]
     fn cancellation_propagates() {

@@ -8,7 +8,7 @@ import { formatDate, t, type Key } from '../i18n'
 import { isDesktop, settings, view } from '../store'
 import { useStoreRevision } from '../react-store'
 
-const sourceName = (entry: HistoryEntry) => t(entry.source === 'system' ? 'history_system' : entry.source === 'live' ? 'history_live' : 'history_file')
+const sourceName = (entry: HistoryEntry) => t(entry.source === 'meeting' ? 'history_meeting' : entry.source === 'system' ? 'history_system' : entry.source === 'live' ? 'history_live' : 'history_file')
 
 export default function HistoryView() {
   useStoreRevision()

@@ -19,16 +19,21 @@ const ASR_SHA256: &str = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc
 const VAD_SHA256: &str = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13";
 /// Maximum samples per push, just over one minute at 16 kHz.
 pub const MAX_AUDIO_SAMPLES: usize = 1024 * 1024;
+/// Recordings that can be recognized side by side, such as two channels.
+pub const STREAMS: usize = 2;
 
 #[derive(Debug)]
 pub enum Command {
+    /// Choose the stream, below `STREAMS`, that the next Start, Push and Finish apply to.
+    /// Streams share one loaded model and are recognized in turn. Stream 0 is the default.
+    Stream(usize),
     /// Begin a fresh stream. Language is `auto`, `en`, or `fa`.
     Start { language: String, beam: usize },
     /// Samples are in the original stream timeline; partial frames are accepted.
     Push(Vec<f32>),
     /// Flush remaining samples and commit final words before closing the stream.
     Finish,
-    /// Discard the active stream without generating a transcript.
+    /// Discard all active streams, and select stream 0, without generating a transcript.
     Cancel,
     Shutdown,
 }
@@ -36,6 +41,7 @@ pub enum Command {
 #[derive(Debug)]
 pub enum Response {
     Ready { engine_version: u32, languages: Vec<String>, chunk_ms: u32, sample_rate: u32, threads: usize },
+    Selected,
     Started,
     Events(Vec<Event>),
     Finished(Vec<Event>),
@@ -127,9 +133,13 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands:
         languages: model.langs().iter().map(|s| (*s).to_owned()).collect(),
         chunk_ms: model.chunk_ms(), sample_rate: tinyasr::SAMPLE_RATE, threads,
     }).map_err(|_| "response receiver closed".to_owned())?;
-    let mut session: Option<Session<'_>> = None;
+    let mut sessions: [Option<Session<'_>>; STREAMS] = [None, None];
+    let mut selected = 0;
     while let Ok(command) = commands.recv() {
+        let session = &mut sessions[selected];
         let response = match command {
+            Command::Stream(stream) if stream < STREAMS => { selected = stream; Response::Selected }
+            Command::Stream(_) => Response::Error("unknown stream".into()),
             Command::Start { language, beam } => {
                 let langs: &[&str] = match language.as_str() {
                     "auto" => &["en", "fa"], "en" => &["en"], "fa" => &["fa"],
@@ -142,7 +152,7 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands:
                 } else {
                     let origin = Instant::now();
                     let options = Options { beam, clock: Some(Box::new(move || origin.elapsed().as_secs_f64())), ..Default::default() };
-                    session = Some(Session::new(&model, langs, options));
+                    *session = Some(Session::new(&model, langs, options));
                     Response::Started
                 }
             }
@@ -155,7 +165,7 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands:
                 Some(mut s) => Response::Finished(s.finish()),
                 None => Response::Error("no active session".into()),
             },
-            Command::Cancel => { session = None; Response::Cancelled }
+            Command::Cancel => { sessions = [None, None]; selected = 0; Response::Cancelled }
             Command::Shutdown => break,
         };
         responses.send(response).map_err(|_| "response receiver closed".to_owned())?;
@@ -214,6 +224,31 @@ mod tests {
         assert!(matches!(worker.responses.recv().unwrap(), Response::Events(_)));
         worker.commands.send(Command::Finish).unwrap();
         assert!(matches!(worker.responses.recv().unwrap(), Response::Finished(_)));
+        worker.commands.send(Command::Shutdown).unwrap();
+        worker.thread.join().unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires local uncompressed en-fa and Silero models"]
+    fn streams_are_independent_and_cancelled_together() {
+        let asr = PathBuf::from(std::env::var("TINYASR_TEST_ASR").expect("TINYASR_TEST_ASR"));
+        let vad = PathBuf::from(std::env::var("TINYASR_TEST_VAD").expect("TINYASR_TEST_VAD"));
+        let worker = Worker::spawn(asr, vad, 1);
+        let ask = |command| { worker.commands.send(command).unwrap(); worker.responses.recv().unwrap() };
+        assert!(matches!(worker.responses.recv().unwrap(), Response::Ready { .. }));
+        let start = || Command::Start { language: "auto".into(), beam: 1 };
+        assert!(matches!(ask(start()), Response::Started));
+        assert!(matches!(ask(Command::Stream(STREAMS)), Response::Error(_)));
+        assert!(matches!(ask(Command::Stream(1)), Response::Selected));
+        assert!(matches!(ask(Command::Push(vec![0.; 160])), Response::Error(_)));
+        assert!(matches!(ask(start()), Response::Started));
+        assert!(matches!(ask(Command::Finish), Response::Finished(_)));
+        assert!(matches!(ask(Command::Stream(0)), Response::Selected));
+        assert!(matches!(ask(Command::Push(vec![0.; 160])), Response::Events(_)));
+        assert!(matches!(ask(Command::Stream(1)), Response::Selected));
+        assert!(matches!(ask(Command::Cancel), Response::Cancelled));
+        assert!(matches!(ask(Command::Push(vec![0.; 160])), Response::Error(_)));
+        assert!(matches!(ask(start()), Response::Started));
         worker.commands.send(Command::Shutdown).unwrap();
         worker.thread.join().unwrap();
     }

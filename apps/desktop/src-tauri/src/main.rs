@@ -12,8 +12,10 @@ mod dictation;
 mod export_file;
 mod history;
 mod live_pcm;
+mod meeting;
 mod system_audio;
 mod session_audio;
+mod speakers;
 use captions::translate_caption;
 use session_audio::SessionAudio;
 
@@ -181,7 +183,8 @@ fn status(channel: &Channel<Value>, state: &str, code: &str, message: &str) {
 fn words(words: Vec<Word>) -> Vec<Value> {
     words.into_iter().map(|w| json!({"text":w.text,"start":w.start,"end":w.end,"join":w.join})).collect()
 }
-fn emit_events(channel: &Channel<Value>, events: Vec<Event>) {
+/// `speaker` is the stream's number when each stream is one person.
+fn emit_events(channel: &Channel<Value>, events: Vec<Event>, speaker: Option<usize>) {
     for event in events {
         let event = match event {
             Event::Commit(w) => json!({"type":"commit","words":words(w)}),
@@ -189,7 +192,9 @@ fn emit_events(channel: &Channel<Value>, events: Vec<Event>) {
             Event::Language(lang) => json!({"type":"language","lang":lang}),
             Event::Eou { at, p } => json!({"type":"eou","at":at,"p":p}),
         };
-        let _ = channel.send(json!({"type":"event", "payload":event}));
+        let mut message = json!({"type":"event", "payload":event});
+        if let Some(speaker) = speaker { message["speaker"] = speaker.into(); }
+        let _ = channel.send(message);
     }
 }
 fn model_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
@@ -212,13 +217,16 @@ fn load_worker(app: &AppHandle) -> Result<Worker, String> {
     if !matches!(response(&worker)?, Response::Ready { .. }) { return Err("Unexpected worker response while loading".into()); }
     Ok(worker)
 }
-/// Take the shared loaded worker (waiting for a background load in progress), or load one, and start a stream.
+/// Take the shared loaded worker (waiting for a background load in progress), or load one, and start one or two streams.
 /// The worker is kept in `held` so the caller can return it with `release` whatever the outcome.
-fn start_worker<'a>(app: &AppHandle, shared: &SharedWorker, language: &str, held: &'a mut Option<Worker>) -> Result<&'a Worker, String> {
+fn start_worker<'a>(app: &AppHandle, shared: &SharedWorker, language: &str, streams: usize, held: &'a mut Option<Worker>) -> Result<&'a Worker, String> {
     let pooled = shared.lock().map_err(|_| "Recognition worker unavailable")?.take();
     let worker = held.insert(match pooled { Some(worker) => worker, None => load_worker(app)? });
-    worker.commands.send(Command::Start { language: language.into(), beam: 1 }).map_err(|e| e.to_string())?;
-    if !matches!(response(worker)?, Response::Started) { return Err("Could not start recognition".into()); }
+    for stream in 0..streams {
+        select(worker, (streams > 1).then_some(stream))?;
+        worker.commands.send(Command::Start { language: language.into(), beam: 1 }).map_err(|e| e.to_string())?;
+        if !matches!(response(worker)?, Response::Started) { return Err("Could not start recognition".into()); }
+    }
     Ok(worker)
 }
 /// Discard any open stream and keep the worker for the next session; drop it if it no longer answers.
@@ -227,14 +235,25 @@ fn release(shared: &SharedWorker, worker: Worker) {
         && matches!(worker.responses.recv_timeout(Duration::from_secs(10)), Ok(Response::Cancelled));
     if reset { if let Ok(mut slot) = shared.lock() { *slot = Some(worker); } }
 }
-fn push(worker: &Worker, channel: &Channel<Value>, samples: Vec<f32>) -> Result<(), String> {
-    worker.commands.send(Command::Push(samples)).map_err(|e| e.to_string())?;
-    match response(worker)? { Response::Events(events) => { emit_events(channel, events); Ok(()) }, _ => Err("Unexpected recognition response".into()) }
+fn select(worker: &Worker, speaker: Option<usize>) -> Result<(), String> {
+    let Some(stream) = speaker else { return Ok(()) };
+    worker.commands.send(Command::Stream(stream)).map_err(|e| e.to_string())?;
+    match response(worker)? { Response::Selected => Ok(()), _ => Err("Unexpected recognition response".into()) }
 }
-fn finish(worker: &Worker, channel: &Channel<Value>) -> Result<(), String> {
+fn push(worker: &Worker, channel: &Channel<Value>, speaker: Option<usize>, samples: Vec<f32>) -> Result<(), String> {
+    select(worker, speaker)?;
+    worker.commands.send(Command::Push(samples)).map_err(|e| e.to_string())?;
+    match response(worker)? { Response::Events(events) => { emit_events(channel, events, speaker); Ok(()) }, _ => Err("Unexpected recognition response".into()) }
+}
+fn finish(worker: &Worker, channel: &Channel<Value>, speaker: Option<usize>) -> Result<(), String> {
+    select(worker, speaker)?;
     worker.commands.send(Command::Finish).map_err(|e| e.to_string())?;
-    match response(worker)? { Response::Finished(events) => emit_events(channel, events), _ => return Err("Could not finalize recognition".into()) }
+    match response(worker)? { Response::Finished(events) => emit_events(channel, events, speaker), _ => return Err("Could not finalize recognition".into()) }
     Ok(())
+}
+fn finish_both(worker: &Worker, channel: &Channel<Value>) -> Result<(), String> {
+    finish(worker, channel, Some(0))?;
+    finish(worker, channel, Some(1))
 }
 fn begin(state: &Controller, language: &str) -> Result<Arc<AtomicBool>, String> {
     if !["auto", "en", "fa"].contains(&language) { return Err("Unsupported language".into()); }
@@ -243,7 +262,7 @@ fn begin(state: &Controller, language: &str) -> Result<Arc<AtomicBool>, String> 
     let stop = Arc::new(AtomicBool::new(false)); *active = Some(stop.clone()); Ok(stop)
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Source { File, Microphone, System }
+enum Source { File { channels: bool }, Microphone, System, Meeting }
 
 fn audio_progress(audio: &SessionAudio, growing: bool) -> Value {
     json!({
@@ -252,13 +271,15 @@ fn audio_progress(audio: &SessionAudio, growing: bool) -> Value {
     })
 }
 
-fn capture_live(channel: &Channel<Value>, source: Source, stop: &AtomicBool, mut consume: impl FnMut(Vec<f32>) -> Result<(), String>) -> Result<(), String> {
-    status(channel, "loading", if source == Source::System { "starting_system" } else { "starting_microphone" }, "Opening audio capture");
+/// Reports its progress to `channel`, if given.
+fn capture_live(channel: Option<&Channel<Value>>, source: Source, stop: &AtomicBool, mut consume: impl FnMut(Vec<f32>) -> Result<(), String>) -> Result<(), String> {
+    let status = |state, code, message| if let Some(channel) = channel { status(channel, state, code, message) };
+    status("loading", if source == Source::System { "starting_system" } else { "starting_microphone" }, "Opening audio capture");
     #[cfg(any(target_os="macos", target_os="linux"))]
     if source == Source::System {
         let mut first = true;
         return system_audio::capture(stop, |samples| {
-            if first { status(channel, "recording", "system_audio", "Listening to system audio"); first = false; }
+            if first { status("recording", "system_audio", "Listening to system audio"); first = false; }
             consume(samples)
         });
     }
@@ -266,7 +287,7 @@ fn capture_live(channel: &Channel<Value>, source: Source, stop: &AtomicBool, mut
     let capture = if source == Source::System { audio_processing::Capture::system_output()? } else { audio_processing::Capture::start(None)? };
     #[cfg(not(target_os="windows"))]
     let capture = audio_processing::Capture::start(None)?;
-    status(channel, "recording", if source == Source::System { "system_audio" } else { "recording" }, "Recording");
+    status("recording", if source == Source::System { "system_audio" } else { "recording" }, "Recording");
     while !stop.load(Ordering::Relaxed) {
         match capture.events.recv_timeout(Duration::from_millis(100)) {
             Ok(audio_processing::CaptureEvent::Samples(samples)) => consume(samples)?,
@@ -288,17 +309,18 @@ fn capture_live(channel: &Channel<Value>, source: Source, stop: &AtomicBool, mut
     capture.join()
 }
 
-fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>) -> Result<(), String> {
+fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>, channels: bool) -> Result<(), String> {
+    let split = channels && sttban_file_audio::separate_channels(path, || !stop.load(Ordering::Relaxed))?;
+    if channels && !split { let _ = channel.send(json!({"type":"notice", "payload":"channels_joined"})); }
     // Start the decoder before model loading. Bounded read-ahead makes the first audio immediately playable.
-    let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(256);
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<(Option<usize>, Vec<f32>)>(256);
     let converted = AtomicBool::new(false);
     thread::scope(|scope| {
         let converted = &converted;
         let decoder = scope.spawn(move || {
             let mut last_update = None;
-            sttban_file_audio::decode_auto(path, |backend| {
-                converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
-            }, |samples| {
+            let on_backend = |backend| converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
+            let mut keep = |samples: &[f32]| -> Result<(), String> {
                 if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
                 let progress = {
                     let mut audio = audio.lock().map_err(|_| "Audio unavailable")?;
@@ -309,13 +331,24 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
                     } else { None }
                 };
                 if let Some(progress) = progress { let _ = channel.send(json!({"type":"audio", "payload":progress})); }
-                sender.send(samples.to_vec()).map_err(|_| "Transcription cancelled".into())
-            })
+                Ok(())
+            };
+            let send = |speaker, samples: &[f32]| sender.send((speaker, samples.to_vec())).map_err(|_| "Transcription cancelled".to_string());
+            if split {
+                sttban_file_audio::decode_split(path, on_backend, |left, right| {
+                    // Playback uses the same mix as without this option.
+                    keep(&left.iter().zip(right).map(|(l, r)| (l + r) / 2.).collect::<Vec<_>>())?;
+                    send(Some(0), left)?;
+                    send(Some(1), right)
+                })
+            } else {
+                sttban_file_audio::decode_auto(path, on_backend, |samples| { keep(samples)?; send(None, samples) })
+            }
         });
         let recognition: Result<(), String> = (|| {
-            let worker = start_worker(app, shared, language, held)?;
+            let worker = start_worker(app, shared, language, if split { 2 } else { 1 }, held)?;
             let mut reported = None;
-            for samples in &receiver {
+            for (speaker, samples) in &receiver {
                 if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
                 let ffmpeg = converted.load(Ordering::Relaxed);
                 if reported != Some(ffmpeg) {
@@ -323,7 +356,7 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
                     status(channel, "processing", code, "Transcribing file");
                     reported = Some(ffmpeg);
                 }
-                push(worker, channel, samples)?;
+                push(worker, channel, speaker, samples)?;
             }
             Ok(())
         })();
@@ -332,7 +365,8 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
         recognition?;
         decoded?;
         status(channel, "processing", "finalizing", "Finalizing transcript");
-        finish(held.as_ref().ok_or("Recognition worker unavailable")?, channel)
+        let worker = held.as_ref().ok_or("Recognition worker unavailable")?;
+        if split { finish_both(worker, channel) } else { finish(worker, channel, None) }
     })
 }
 
@@ -341,7 +375,7 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
         let mut began = false;
         let mut held = None;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
-            let path = if source == Source::File {
+            let path = if matches!(source, Source::File { .. }) {
                 status(&channel, "loading", "choose_file", "Choose an audio or video file");
                 match rfd::FileDialog::new().add_filter("Audio and video", FILE_EXTENSIONS).pick_file() {
                     Some(path) => Some(path), None => return Ok(())
@@ -351,21 +385,33 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
             began = true;
             audio.lock().map_err(|_| "Audio unavailable")?.clear();
             let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy());
-            let kind = match source { Source::File => "file", Source::System => "system", Source::Microphone => "live" };
+            let kind = match source { Source::File { .. } => "file", Source::System => "system", Source::Microphone => "live", Source::Meeting => "meeting" };
             let _ = channel.send(json!({"type":"start", "payload":{"kind":kind, "name":name}}));
             status(&channel, "loading", "loading_model", "Loading the speech model");
-            if let Some(path) = path { return transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held); }
-            let worker = start_worker(&app, &shared, &language, &mut held)?;
-            if stop.load(Ordering::Relaxed) { return finish(worker, &channel); }
+            if let Some(path) = path { return transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held, source == Source::File { channels: true }); }
+            if source == Source::Meeting {
+                let worker = start_worker(&app, &shared, &language, 2, &mut held)?;
+                let recorded = meeting::record(&stop, |speaker, sink| {
+                    // The microphone reports the progress for both.
+                    if speaker == 0 { capture_live(Some(&channel), Source::Microphone, &stop, sink) } else { capture_live(None, Source::System, &stop, sink) }
+                }, |speaker, start, samples| {
+                    audio.lock().map_err(|_| "Audio unavailable")?.mix(start, &samples);
+                    push(worker, &channel, Some(speaker), samples)
+                });
+                status(&channel, "processing", "finalizing", "Finalizing transcript");
+                return recorded.and(finish_both(worker, &channel));
+            }
+            let worker = start_worker(&app, &shared, &language, 1, &mut held)?;
+            if stop.load(Ordering::Relaxed) { return finish(worker, &channel, None); }
             let consume = |samples: Vec<f32>| {
                 if source == Source::Microphone { audio.lock().map_err(|_| "Audio unavailable")?.push(&samples); }
-                push(&worker, &channel, samples)
+                push(&worker, &channel, None, samples)
             };
             let mut pcm = live_pcm::LivePcm::default();
-            let captured = capture_live(&channel, source, &stop, |samples| pcm.feed(&samples, &consume));
+            let captured = capture_live(Some(&channel), source, &stop, |samples| pcm.feed(&samples, &consume));
             status(&channel, "processing", "finalizing", "Finalizing transcript");
             let tail = pcm.flush(consume);
-            let finalized = finish(worker, &channel);
+            let finalized = finish(worker, &channel, None);
             captured.and(tail).and(finalized)
         }));
         if began && source != Source::System {
@@ -391,6 +437,11 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
 fn start_recording(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
     let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone); Ok(())
+}
+#[tauri::command]
+fn start_meeting(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
+    authorize_command(window.label(), CommandWindow::Main)?;
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Meeting); Ok(())
 }
 #[tauri::command]
 async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
@@ -420,9 +471,9 @@ async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State
     Ok(())
 }
 #[tauri::command]
-fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
+fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channels: bool, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File { channels }); Ok(())
 }
 #[tauri::command]
 fn session_audio(window: tauri::WebviewWindow, state: State<'_, Controller>, start: usize) -> Result<tauri::ipc::Response, String> {
@@ -436,7 +487,7 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
-    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default()).manage(dictation::Dictation::default())
+    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default()).manage(dictation::Dictation::default()).manage(speakers::SpeakersState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() { app.state::<ai::AiState>().open(dir.join("ai.json")); }
             if let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_data_dir()) {
@@ -469,10 +520,11 @@ fn main() {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file,
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
             history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
-            dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch])
+            dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch,
+            speakers::speakers_model, speakers::speakers_download, speakers::speakers_detect])
         .build(tauri::generate_context!()).expect("failed to start Bayan")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]

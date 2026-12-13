@@ -1,3 +1,5 @@
+import { speakerOf, speakerPrefix, type Speakers } from './speakers.ts'
+
 /** The raw recognized text is retained even after normalization or editing. */
 export interface Word {
   id: string
@@ -16,10 +18,13 @@ export interface Segment {
   startMs: number
   endMs: number
   words: Word[]
+  /** Key in `Transcript.speakers`. */
+  speakerId?: string
 }
 
 export interface Transcript {
   segments: Segment[]
+  speakers?: Speakers
 }
 
 export type TextVersion = 'original' | 'normalized' | 'edited'
@@ -59,11 +64,15 @@ function validateTime(start: number, end: number): void {
 /** Reject invalid alignments instead of inventing or silently adjusting timestamps. */
 export function validateTranscript(transcript: Transcript): void {
   const ids = new Set<string>()
-  let previousEnd = 0
+  let previous: Segment | undefined
+  // People talk over each other, so segments may overlap once their speakers are known.
+  let previousEnd = 0, knownEnd = 0
   for (const segment of transcript.segments) {
     validateTime(segment.startMs, segment.endMs)
-    if (segment.startMs < previousEnd) throw new Error('Segments must be ordered and non-overlapping')
-    previousEnd = segment.endMs
+    const limit = segment.speakerId === undefined ? Math.max(previousEnd, knownEnd) : previousEnd
+    if (segment.startMs < limit || segment.startMs < (previous?.startMs ?? 0)) throw new Error('Segments must be ordered and non-overlapping')
+    if (segment.speakerId === undefined) previousEnd = Math.max(previousEnd, segment.endMs); else knownEnd = Math.max(knownEnd, segment.endMs)
+    previous = segment
     if (!segment.id || ids.has(segment.id)) throw new Error('Segment and word IDs must be unique and nonempty')
     ids.add(segment.id)
     let previousWordStart = segment.startMs
@@ -101,15 +110,27 @@ export function escapeVttText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+export function vttVoice(transcript: Transcript, id: string | undefined): string {
+  const name = speakerOf(transcript.speakers, id)?.name
+  return name ? `<v ${escapeVttText(name)}>` : ''
+}
+/** JSON keeps the speaker map and also names the speaker on each segment. */
+export function namedSegments(transcript: Transcript): (Segment & { speaker?: string })[] {
+  return transcript.segments.map(segment => {
+    const speaker = speakerOf(transcript.speakers, segment.speakerId)?.name
+    return speaker ? { ...segment, speaker } : segment
+  })
+}
+
 export function exportTranscript(transcript: Transcript, format: ExportFormat, version: TextVersion = 'original'): string {
   validateTranscript(transcript)
   const segments = transcript.segments
-  if (format === 'json') return JSON.stringify({ ...transcript, textVersion: version }, null, 2) + '\n'
+  if (format === 'json') return JSON.stringify({ ...transcript, segments: namedSegments(transcript), textVersion: version }, null, 2) + '\n'
   if (format === 'csv' || format === 'tsv') {
     const delimiter = format === 'csv' ? ',' : '\t'
-    const rows: (string | number)[][] = [['segment_id', 'word_id', 'start_ms', 'end_ms', 'text', 'timing_status', 'join']]
+    const rows: (string | number)[][] = [['segment_id', 'word_id', 'start_ms', 'end_ms', 'text', 'timing_status', 'join', 'speaker']]
     for (const segment of segments) for (const word of segment.words) {
-      rows.push([segment.id, word.id, word.startMs, word.endMs, wordText(word, version), word.timingStatus ?? 'original', String(word.join ?? false)])
+      rows.push([segment.id, word.id, word.startMs, word.endMs, wordText(word, version), word.timingStatus ?? 'original', String(word.join ?? false), speakerOf(transcript.speakers, segment.speakerId)?.name ?? ''])
     }
     return rows.map(row => row.map(value => escapeCell(value, delimiter)).join(delimiter)).join('\r\n') + '\r\n'
   }
@@ -120,11 +141,11 @@ export function exportTranscript(transcript: Transcript, format: ExportFormat, v
       const content = segmentText(segment, version).replace(/[\r\n]+/g, ' ')
       if (!content.trim()) throw new Error('Subtitle cues must contain text')
       const time = `${formatTime(segment.startMs, separator)} --> ${formatTime(segment.endMs, separator)}`
-      return format === 'srt' ? `${index + 1}\n${time}\n${content}` : `${time}\n${escapeVttText(content)}`
+      return format === 'srt' ? `${index + 1}\n${time}\n${speakerPrefix(transcript, segment.speakerId)}${content}` : `${time}\n${vttVoice(transcript, segment.speakerId)}${escapeVttText(content)}`
     })
     return (format === 'vtt' ? 'WEBVTT\n\n' : '') + cues.join('\n\n') + (cues.length ? '\n' : '')
   }
-  if (format === 'txt' || format === 'md') return segments.map(segment => segmentText(segment, version)).join('\n\n') + (segments.length ? '\n' : '')
+  if (format === 'txt' || format === 'md') return segments.map(segment => speakerPrefix(transcript, segment.speakerId) + segmentText(segment, version)).join('\n\n') + (segments.length ? '\n' : '')
   throw new Error(`Unsupported export format: ${String(format)}`)
 }
 
@@ -181,9 +202,14 @@ export interface RawWord {
  * repair needed to satisfy `validateTranscript`: times are rounded to whole milliseconds,
  * starts never go backwards, every word lasts at least 1 ms, and a segment never starts
  * before the previous one ended. Text and word order are never changed.
+ *
+ * With a `speakerId`, several people are recognized at once: only their own previous segment
+ * limits the start, and the new segment is inserted by start time.
  */
-export function appendCommit(segments: Segment[], commit: RawWord[]): void {
-  const previousEnd = segments.at(-1)?.endMs ?? 0
+export function appendCommit(segments: Segment[], commit: RawWord[], speakerId?: string): void {
+  let last = segments.length - 1
+  while (speakerId !== undefined && last >= 0 && segments[last].speakerId !== speakerId) last--
+  const previousEnd = segments[last]?.endMs ?? 0
   const words = commit.filter(word => word.text.trim() !== '')
   if (!words.length) return
   const toMs = (seconds: number) => (Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : 0)
@@ -199,7 +225,10 @@ export function appendCommit(segments: Segment[], commit: RawWord[]): void {
     segmentEnd = Math.max(segmentEnd, endMs)
     return { id: `${segmentId}w${index + 1}`, text: word.text, startMs, endMs, ...(word.join ? { join: true } : {}) }
   })
-  segments.push({ id: segmentId, startMs: segmentStart, endMs: segmentEnd, words: built })
+  const segment: Segment = { id: segmentId, startMs: segmentStart, endMs: segmentEnd, words: built, ...(speakerId === undefined ? {} : { speakerId }) }
+  let position = segments.length
+  while (speakerId !== undefined && position > 0 && segments[position - 1].startMs > segmentStart) position--
+  segments.splice(position, 0, segment)
 }
 
 export function buildTranscript(commits: RawWord[][]): Transcript {

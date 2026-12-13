@@ -7,11 +7,14 @@ import { appendCommit, editWord, segmentPlainText, validateTranscript, type Segm
 import { projectTranscript, type DisplayEdit, type DisplayUnit, type DisplayProjection } from '../../../packages/transcript-utils/projection.ts'
 import { IncrementalProjector } from '../../../packages/transcript-utils/incremental-projection.ts'
 import { exportProjection } from '../../../packages/transcript-utils/projection-export.ts'
+import { assignSpeakers, cleanSpeakerName, MAX_SPEAKERS, speakerColor, speakerId, speakerOf, type Speakers, type Turn } from '../../../packages/transcript-utils/speakers.ts'
 import { type DictionaryEntry } from '../../../packages/transcript-utils/dictionary.ts'
 import { inspectDictionary, recoverDictionary, writeDictionary } from '../../../packages/transcript-utils/dictionary-recovery.ts'
 import { normalizeText, type NormalizationOptions } from '../../../packages/transcript-utils/normalization.ts'
+import { formatNumber, t } from './i18n'
 
-export type Word = { text: string; start: number; end: number; join: boolean }
+export type Source = 'live' | 'system' | 'meeting' | 'file'
+export type Word = { text: string; start: number; end: number; join: boolean; speakerId?: string }
 type AsrEvent =
   | { type: 'commit'; words: Word[] }
   | { type: 'partial'; open: Word[]; tail: Word[] }
@@ -19,8 +22,10 @@ type AsrEvent =
   | { type: 'eou'; at: number; p: number }
 export type AsrStatus = { state: string; code?: string; message?: string }
 type AsrMessage =
-  | { type: 'start'; payload: { kind: 'live' | 'file' | 'system'; name?: string } }
-  | { type: 'event'; payload: AsrEvent }
+  | { type: 'start'; payload: { kind: Source; name?: string } }
+  // `speaker` numbers the channels when each one is a person.
+  | { type: 'event'; payload: AsrEvent; speaker?: number }
+  | { type: 'notice'; payload: 'channels_joined' }
   | { type: 'status'; payload: AsrStatus }
   | { type: 'audio'; payload: { seconds: number; truncated: boolean; peaks: number[]; growing: boolean } }
 
@@ -30,7 +35,8 @@ function handleAsrMessage(message: AsrMessage) {
     sessionId.value = crypto.randomUUID()
     source.value = message.payload.kind
     fileName.value = message.payload.name ?? ''
-  } else if (message.type === 'event') handleEvent(message.payload)
+  } else if (message.type === 'event') handleEvent(message.payload, message.speaker)
+  else if (message.type === 'notice') notice.value = t('channels_joined')
   else if (message.type === 'status') status.value = message.payload
   else if (message.type === 'audio') {
     if (message.payload.seconds > 0) Object.assign(audio, message.payload)
@@ -122,6 +128,8 @@ export const view = ref<View>('home')
 export const isDesktop = isTauri()
 
 export const language = ref('auto')
+/** Transcribe each channel of a stereo file as one person. */
+export const channelSpeakers = ref(false)
 export const runtime = ref<RuntimeInfo | null>(null)
 export const ffmpeg = ref<FfmpegStatus | null>(null)
 export const status = ref<AsrStatus>({ state: 'idle' })
@@ -131,15 +139,21 @@ export const currentLanguage = ref('')
 export const committed = ref<Segment[]>([])
 export const partial = ref<Word[]>([])
 export const fileName = ref('')
-export const source = ref<'live' | 'system' | 'file' | null>(null)
+export const source = ref<Source | null>(null)
 /** Identifies the transcript on screen from its start until it is cleared or replaced. */
 export const sessionId = ref('')
 /** Corrections made in the editor, keyed by word id. The original words are never modified. */
 export const edits = ref<Record<string, string>>({})
-// Session-local snapshots contain corrections only, never the underlying ASR words.
+/** Names and colors by speaker ID. Segments refer to them, so a rename changes one entry. */
+export const speakers = ref<Speakers>({})
+/** True when the speakers come from separate channels, so there is nothing to detect. */
+export const separateChannels = ref(false)
+// A snapshot holds only what one step changed: corrections, or speakers and the segments
+// that refer to them. It never changes the underlying ASR words.
+type Snapshot = { edits?: Record<string, string>; speakers?: Speakers; segments?: Segment[] }
 const EDIT_HISTORY_LIMIT = 50
-let undoEdits: Record<string, string>[] = []
-let redoEdits: Record<string, string>[] = []
+let undoEdits: Snapshot[] = []
+let redoEdits: Snapshot[] = []
 export const canUndoEdit = ref(false)
 export const canRedoEdit = ref(false)
 function updateEditHistoryFlags() {
@@ -150,25 +164,65 @@ function applyEditSnapshot(next: Record<string, string>) {
   const current = edits.value
   const keys = Object.keys(current)
   if (keys.length === Object.keys(next).length && keys.every(key => current[key] === next[key])) return
-  undoEdits.push({ ...current })
+  change({ edits: next })
+}
+/** Applies a snapshot and returns the one that reverses it. */
+function swap(next: Snapshot): Snapshot {
+  const previous: Snapshot = {}
+  if (next.edits) { previous.edits = { ...edits.value }; edits.value = next.edits }
+  if (next.speakers) { previous.speakers = speakers.value; speakers.value = next.speakers }
+  if (next.segments) { previous.segments = committed.value; committed.value = next.segments }
+  return previous
+}
+function change(next: Snapshot) {
+  undoEdits.push(swap(next))
   if (undoEdits.length > EDIT_HISTORY_LIMIT) undoEdits.shift()
   redoEdits = []
-  edits.value = next
   updateEditHistoryFlags()
 }
 export function undoDisplayEdit() {
   const previous = undoEdits.pop()
-  if (!previous) return
-  redoEdits.push({ ...edits.value })
-  edits.value = previous
+  if (previous) redoEdits.push(swap(previous))
   updateEditHistoryFlags()
 }
 export function redoDisplayEdit() {
   const next = redoEdits.pop()
-  if (!next) return
-  undoEdits.push({ ...edits.value })
-  edits.value = next
+  if (next) undoEdits.push(swap(next))
   updateEditHistoryFlags()
+}
+
+// Speakers change only between recordings: new words are added to the same list meanwhile.
+export function renameSpeaker(id: string, name: string) {
+  const speaker = speakerOf(speakers.value, id), clean = cleanSpeakerName(name)
+  if (active.value || !speaker || !clean || clean === speaker.name) return
+  change({ speakers: { ...speakers.value, [id]: { ...speaker, name: clean } } })
+}
+const newSpeaker = (number: number) => ({ name: `${t('speaker')} ${formatNumber(number + 1)}`, color: speakerColor(number) })
+/** Gives one segment to another speaker, or to a new one without `id`. */
+export function setSegmentSpeaker(segmentId: string, id?: string) {
+  let next = speakers.value
+  if (id === undefined) {
+    let number = 0
+    while (speakerOf(next, speakerId(number))) number++
+    if (number >= MAX_SPEAKERS) return
+    id = speakerId(number)
+    next = { ...next, [id]: newSpeaker(number) }
+  }
+  if (active.value || !speakerOf(next, id) || !committed.value.some(segment => segment.id === segmentId && segment.speakerId !== id)) return
+  change({ speakers: next, segments: committed.value.map(segment => segment.id === segmentId ? { ...segment, speakerId: id } : segment) })
+}
+/** Gives everything `from` said to `into` and removes `from`. */
+export function mergeSpeakers(from: string, into: string) {
+  if (active.value || from === into || !speakerOf(speakers.value, from) || !speakerOf(speakers.value, into)) return
+  const { [from]: _, ...rest } = speakers.value
+  change({ speakers: rest, segments: committed.value.map(segment => segment.speakerId === from ? { ...segment, speakerId: into } : segment) })
+}
+/** Replaces all speakers with the ones found in the audio. */
+export function applyTurns(turns: readonly Turn[]) {
+  if (active.value || !turns.length || !committed.value.length) return
+  const segments = assignSpeakers(committed.value, turns)
+  const found = [...new Set(turns.map(turn => turn.speaker))].filter(number => segments.some(segment => segment.speakerId === speakerId(number)))
+  change({ speakers: Object.fromEntries(found.map(number => [speakerId(number), newSpeaker(number)])), segments })
 }
 
 export const active = computed(() => operation.value || ['loading', 'recording', 'processing', 'stopping'].includes(status.value.state))
@@ -248,20 +302,25 @@ export function liveProjection(version: TextVersion): DisplayProjection {
   const base = projectionFor(version)
   if (!partial.value.length) { liveBase = undefined; livePartial = undefined; liveResult = undefined; return base }
   if (base === liveBase && partial.value === livePartial && liveResult) return liveResult
-  const raw = { segments: [...committed.value] }
-  appendCommit(raw.segments, partial.value)
+  const raw = { segments: withPartial() }
   liveBase = base; livePartial = partial.value
   return liveResult = projectorFor(liveProjectors, version).project(raw, version, projectionOptions(), projectionRevision)
 }
+/** Committed segments followed by the provisional words of each speaker. */
+function withPartial(): Segment[] {
+  const segments = [...committed.value]
+  for (const id of new Set(partial.value.map(word => word.speakerId))) appendCommit(segments, partial.value.filter(word => word.speakerId === id), id)
+  return segments
+}
+const transcriptOf = (segments: Segment[]): Transcript => Object.keys(speakers.value).length ? { segments, speakers: speakers.value } : { segments }
 export function exportSelected(format: ExportFormat, version: TextVersion, includePartial = false): string {
-  if (!includePartial || !partial.value.length) return exportProjection({ segments: committed.value }, projectionFor(version), format, version)
-  const raw = { segments: [...committed.value] }
-  appendCommit(raw.segments, partial.value)
+  if (!includePartial || !partial.value.length) return exportProjection(transcriptOf(committed.value), projectionFor(version), format, version)
+  const raw = transcriptOf(withPartial())
   return exportProjection(raw, projectTranscript(raw, version, projectionOptions()), format, version)
 }
 /** Export a text snapshot, not a restorable project or audio backup. */
 export function exportSessionSnapshot(): string {
-  const raw = { segments: committed.value }
+  const raw = transcriptOf(committed.value)
   // Validate the committed timeline with the same rules as other exports.
   validateTranscript(raw)
   // JSON would silently turn NaN and Infinity into null, corrupting the saved timeline.
@@ -323,7 +382,7 @@ export function isPlayingAt(startMs: number, endMs: number) {
 
 export function clearTranscript() {
   sessionId.value = ''
-  committed.value = []; partial.value = []; edits.value = {}; currentLanguage.value = ''; notice.value = ''
+  committed.value = []; partial.value = []; edits.value = {}; speakers.value = {}; separateChannels.value = false; currentLanguage.value = ''; notice.value = ''
   undoEdits = []; redoEdits = []; updateEditHistoryFlags()
   cachedSegments = undefined; cachedCount = -1; cachedEdits = undefined; cachedTranscript = { segments: [] }
   projectedSegments = undefined; projectedEdits = undefined; projectedEntries = undefined; projectionCache.clear()
@@ -335,19 +394,29 @@ export function clearTranscript() {
 }
 
 /** Shows a saved transcript. Its audio was never stored, so there is no playback. */
-export function restoreTranscript(saved: { id: string; source: 'live' | 'system' | 'file' | null; name: string; language: string; segments: Segment[]; edits: Record<string, string> }) {
+export function restoreTranscript(saved: { id: string; source: Source | null; name: string; language: string; segments: Segment[]; edits: Record<string, string>; speakers: Speakers }) {
   clearTranscript()
   sessionId.value = saved.id; source.value = saved.source; fileName.value = saved.name; currentLanguage.value = saved.language
-  committed.value = saved.segments; edits.value = saved.edits
+  committed.value = saved.segments; edits.value = saved.edits; speakers.value = saved.speakers
 }
 
-export function handleEvent(event: AsrEvent) {
-  if (event.type === 'commit') { appendCommit(committed.value, event.words); partial.value = [] }
-  else if (event.type === 'partial') partial.value = [...event.open, ...event.tail]
+export function handleEvent(event: AsrEvent, speaker?: number) {
+  const id = speaker === undefined ? undefined : speakerId(speaker)
+  if (event.type === 'commit') {
+    if (id !== undefined && !speakerOf(speakers.value, id)) {
+      separateChannels.value = true
+      speakers.value = { ...speakers.value, [id]: { ...newSpeaker(speaker!), ...(source.value === 'meeting' ? { name: t(speaker ? 'speaker_others' : 'speaker_me') } : {}) } }
+    }
+    appendCommit(committed.value, event.words, id)
+    partial.value = id === undefined ? [] : partial.value.filter(word => word.speakerId !== id)
+  } else if (event.type === 'partial') {
+    const words = [...event.open, ...event.tail]
+    partial.value = id === undefined ? words : [...partial.value.filter(word => word.speakerId !== id), ...words.map(word => ({ ...word, speakerId: id }))]
+  }
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
 
-export async function action(command: 'start_recording' | 'start_system' | 'stop_recording' | 'transcribe_file') {
+export async function action(command: 'start_recording' | 'start_system' | 'start_meeting' | 'stop_recording' | 'transcribe_file') {
   if (!isDesktop || operation.value) return
   if (!listenersReady) {
     if (!started && status.value.state === 'error') await start()
@@ -374,7 +443,7 @@ export async function action(command: 'start_recording' | 'start_system' | 'stop
         if (message.type === 'start') { activeChannelSequence = sequence; activated = true }
         if (activated || message.type === 'status') handleAsrMessage(message)
       }
-      await invoke(command, { language: language.value, channel })
+      await invoke(command, { language: language.value, channel, ...(command === 'transcribe_file' ? { channels: channelSpeakers.value } : {}) })
     }
   } catch (error) {
     status.value = { state: 'error', code: 'error', message: String(error) }

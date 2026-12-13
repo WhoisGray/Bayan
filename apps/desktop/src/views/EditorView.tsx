@@ -8,8 +8,10 @@ import { t, formatNumber } from '../i18n'
 import { audio, canRedoEdit, canUndoEdit, clearDisplayEdits, edits, exportSelected, hasTranscript, isPlayingAt, notice, projectionFor, redoDisplayEdit, seek, setDisplayEdit, settings, transcript, undoDisplayEdit, view } from '../store'
 import { useStoreRevision, useStoreSelector } from '../react-store'
 import { clock } from '../format'
+import DetectSpeakers from '../components/DetectSpeakers'
 import ExportControl from '../components/ExportControl'
 import HistoryStatus from '../components/HistoryStatus'
+import SpeakerChip from '../components/SpeakerChip'
 import SummaryPanel from '../components/SummaryPanel'
 import AudioPlayer from '../components/AudioPlayer'
 import { wordBoundaryKey } from '../playback-position'
@@ -52,7 +54,7 @@ const EditorSegment = memo(function EditorSegment({ segment, index, selected, re
   }
   const profile = analyzeText(segment.units.map(unit => unit.text).join(' '), settings.locale === 'fa' ? 'rtl' : 'ltr')
   return <article ref={element => { article.current = element; register(segment.id, element) }} tabIndex={-1} className={`seg${current ? ' current' : ''}${selected ? ' search-current' : ''} ${profile.persian ? 'fa' : 'en'}`}>
-    <header className="seg-meta"><span className="seg-index">{index + 1}</span><span className="mono" dir="ltr">{clock(segment.startMs)} – {clock(segment.endMs)}</span></header>
+    <header className="seg-meta"><span className="seg-index">{index + 1}</span><span className="mono" dir="ltr">{clock(segment.startMs)} – {clock(segment.endMs)}</span><SpeakerChip segmentId={segment.id} speakerId={segment.speakerId} /></header>
     <p className="seg-text words" dir={profile.direction} lang={profile.persian ? 'fa' : 'en'}>
       {segment.units.map((unit, i) => <Fragment key={unit.id}>
         {i > 0 && !unit.join && ' '}
@@ -131,6 +133,7 @@ export default function EditorView() {
         </div>
         <HistoryStatus />
         {audio.seconds > 0 && <div className="player-bar"><AudioPlayer /></div>}
+        <DetectSpeakers />
         <div className="stats"><div><span>{t('stat_segments')}</span><strong>{formatNumber(document.segments.length)}</strong></div><div><span>{t('stat_words')}</span><strong>{formatNumber(wordCount)}</strong></div><div><span>{t('editor_edited')}</span><strong>{formatNumber(editedCount)}</strong></div></div>
         {settings.textVersion === 'normalized' && <p className="hint pad">{t('normalized_note')}</p>}
         {editedCount > 0 && <p className="hint pad">{settings.locale === 'fa' ? 'ویرایش‌های شما حفظ می‌شوند؛ تغییر تنظیمات متن هوشمند ممکن است متن عادی‌سازی‌شده را تغییر دهد.' : 'Your edits are preserved; changing Smart Text settings may change the normalized text.'}</p>}
