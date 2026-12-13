@@ -1,6 +1,6 @@
 # Tasks
 
-System-wide dictation (2026-12-13): REVIEW. Automated tests pass, and the shortcut, indicator, tray and session exclusivity were exercised by hand on macOS. Still open: dictate real English and Persian speech into several apps on macOS, including hold-to-talk and with the main window hidden; check the Accessibility flow from a fresh install; build and test on Windows, Linux X11 and Wayland, including the tray library and clipboard formats.
+System-wide dictation (2026-12-13): REVIEW. Automated tests pass, and the shortcut, indicator, tray and session exclusivity were exercised by hand on macOS, and the project owner reported that dictated speech lands in a text field. Still open: check English and Persian speech in several apps on macOS, including hold-to-talk and with the main window hidden; check the Accessibility flow from a fresh install; build and test on Windows, Linux X11 and Wayland, including the tray library and clipboard formats.
 
 History library (2026-12-13): REVIEW. Safe opening, migrations, commands, autosave and the History view pass automated tests and a scripted native run on macOS. Still open: save a real microphone, system-audio and file session; measure search with a large history; check file protection and behavior on Windows and Linux; decide on a retention option and on saving during a recording.
 
