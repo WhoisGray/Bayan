@@ -147,4 +147,21 @@ Sequential path (one live session, as in the normal mode) against `asr_native::p
 
 Most of the gain comes from the offline pass, not from parallel work: N = 4 was 1.5 to 1.7 times as fast as N = 1, and N = 2 was slower than N = 1 in the English run, which shows the noise. The resident-memory figure includes the whole recording held by the benchmark and the sequential run before it. The normal mode itself varies by a word or so between runs, because the live session adapts to the clock.
 
-**Decision:** Fast mode ships as experimental and off by default. It passes the 1.5x and small-difference test on synthetic English, but no Persian audio was available for this run, and an earlier version of the splitter differed from the normal mode on about one word in eight of a Persian interview (pull request 1). Not measured: Persian, real speech, files longer than 208 s with this splitter, the desktop app end to end, and other machines.
+### Persian
+
+Real recorded speech, not synthetic: the 50 sample clips of [ManaTTS](https://github.com/MahtaFetrat/ManaTTS-Persian-Speech-Dataset) at commit `5ee92110143b01cdf46ee27e0df1cb7ebb39a7f0` (`sample_data/data.zip`, CC0 1.0 according to its README), joined in the order of `metadata.csv`. One speaker, clean recording, 44.1 kHz mono. The clips were joined once with 0.6 s of digital silence after each, and once with nothing added. The audio is not in this repository. Same machine, still busy (load average 15 to 39); one run each.
+
+| Audio | Language setting | N | Sequential | Fast mode | Speedup | Edits against sequential | Edits against reference (sequential / fast) | Start difference, median / p95 / max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 268.1 s, silence added | Persian | 1 | 167.7 s | 29.1 s | 5.8x | 18 of 551 (3.3%) | 109 / 108 of 518 | 10 / 30 / 470 ms |
+| | | 2 | same run | 22.7 s | 7.4x | 18 of 551 | 109 / 108 | 10 / 30 / 470 ms |
+| | | 4 | same run | 21.8 s | 7.7x | 18 of 551 | 109 / 108 | 10 / 30 / 470 ms |
+| 238.1 s, nothing added | Persian | 1 | 148.2 s | 25.1 s | 5.9x | 5 of 535 (0.9%) | 88 / 89 of 518 | 10 / 40 / 70 ms |
+| | | 2 | same run | 21.3 s | 7.0x | 5 of 535 | 88 / 89 | 10 / 40 / 70 ms |
+| | | 4 | same run | 19.9 s | 7.4x | 5 of 535 | 88 / 89 | 10 / 40 / 70 ms |
+| First 100 s, nothing added | Persian and English | 1 | 56.6 s | 10.0 s | 5.7x | 4 of 231 (1.7%) | not measured | 10 / 40 / 40 ms |
+| | (Persian was detected) | 4 | same run | 8.8 s | 6.5x | 4 of 231 | not measured | 10 / 40 / 40 ms |
+
+The reference counts are not an accuracy figure: some clips are rated MIDDLE or REJECT by the dataset, and spacing differences count as errors. They show only that Fast mode was no worse than the normal mode here.
+
+**Decision:** Fast mode ships as experimental and off by default. It passes the 1.5x and small-difference test on synthetic English and on clean single-speaker Persian. It stays off because noisy or conversational recordings are unmeasured with this splitter (an earlier version differed from the normal mode on about one word in eight of a Persian interview, pull request 1), and because "Persian and English" loses the second language of a mixed file. Also not measured: files longer than 268 s with this splitter, the desktop app end to end, and other machines.
