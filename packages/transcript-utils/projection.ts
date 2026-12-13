@@ -13,7 +13,7 @@ export interface DisplayUnit {
   provenance: 'original' | 'normalized' | 'dictionary'
   entryId?: string
 }
-export interface DisplaySegment { id: string; startMs: number; endMs: number; units: DisplayUnit[] }
+export interface DisplaySegment { id: string; startMs: number; endMs: number; units: DisplayUnit[]; speakerId?: string }
 export interface DisplayProjection { segments: DisplaySegment[]; normalizationVersion: number }
 export interface DisplayEdit { sourceIds: string[]; text: string }
 export interface ProjectionOptions { normalization: boolean; dictionary: boolean; options: NormalizationOptions; entries: readonly DictionaryEntry[]; edits: readonly DisplayEdit[] }
@@ -22,7 +22,7 @@ const technical = /(?:https?:\/\/|www\.|@|\/|\\|`|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A
 
 /** Derive display units without changing the recognizer's words or timing. */
 export function projectTranscript(transcript: Transcript, version: TextVersion, config: ProjectionOptions): DisplayProjection {
-  const segments: DisplaySegment[] = transcript.segments.map(s => ({ id: s.id, startMs: s.startMs, endMs: s.endMs, units: [] }))
+  const segments: DisplaySegment[] = transcript.segments.map(s => ({ id: s.id, startMs: s.startMs, endMs: s.endMs, units: [], ...(s.speakerId === undefined ? {} : { speakerId: s.speakerId }) }))
   const flattened = transcript.segments.flatMap((s, segment) => s.words.map(word => ({ word, segment })))
   const indexById = new Map(flattened.map((item, i) => [item.word.id, i]))
   const edits = new Map<number, { end: number; text: string }>()
@@ -38,7 +38,7 @@ export function projectTranscript(transcript: Transcript, version: TextVersion, 
       let groupEnd = groupStart + 1
       while (groupEnd < flattened.length) {
         const prev = flattened[groupEnd - 1], next = flattened[groupEnd]
-        if (/[.!?؟\n]$/.test(prev.word.text) || (next.segment !== prev.segment && next.word.startMs - prev.word.endMs > 1000)) break
+        if (/[.!?؟\n]$/.test(prev.word.text) || (next.segment !== prev.segment && (next.word.startMs - prev.word.endMs > 1000 || transcript.segments[next.segment].speakerId !== transcript.segments[prev.segment].speakerId))) break
         groupEnd++
       }
       const words = flattened.slice(groupStart, groupEnd).map(item => config.normalization ? normalizeText(item.word.text, config.options) : item.word.text)
