@@ -3,6 +3,7 @@ import { dictionaryEntries, dictionaryRecovery, isDesktop, persianFonts, recover
 import { t } from '../i18n'
 import { useStoreRevision } from '../react-store'
 import AiConnection from '../components/AiConnection'
+import DictationSettings from '../components/DictationSettings'
 import HistorySetting from '../components/HistorySetting'
 import SmartTextSettings from '../components/SmartTextSettings'
 import { exportDictionary, importDictionary } from '../../../../packages/transcript-utils/dictionary.ts'
@@ -54,6 +55,7 @@ export function SettingsReact() {
         </div>
       </div>
     </section>
+    <DictationSettings />
     <HistorySetting />
     <AiConnection />
     <SmartTextSettings locale={settings.locale} options={{ mode: settings.writingMode, digits: settings.digits, normalizationEnabled: settings.normalizationEnabled, dictionaryEnabled: settings.dictionaryEnabled }} entries={dictionaryEntries.value}

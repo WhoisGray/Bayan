@@ -12,8 +12,10 @@ import './fonts.css'
 import './style.css'
 import App from './App'
 import CaptionWidget from './views/CaptionWidget'
+import DictationIndicator from './views/DictationIndicator'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
-const Screen = isTauri() && getCurrentWindow().label === 'captions' ? CaptionWidget : App
+const label = isTauri() ? getCurrentWindow().label : 'main'
+const Screen = label === 'captions' ? CaptionWidget : label === 'dictation' ? DictationIndicator : App
 createRoot(document.getElementById('app')!).render(<StrictMode><Screen /></StrictMode>)

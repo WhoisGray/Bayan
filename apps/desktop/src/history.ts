@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { parseSessionParts } from '../../../packages/transcript-utils/snapshot-import.ts'
-import { validateTranscript } from '../../../packages/transcript-utils/index.ts'
+import { validateTranscript, type Segment } from '../../../packages/transcript-utils/index.ts'
 import { summary } from './ai'
 import { reactive, subscribe } from './react-store'
 import { active, audio, committed, currentLanguage, displayEdits, edits, exportSelected, fileName, hasTranscript, isDesktop, language, restoreTranscript, sessionId, source, view } from './store'
-import type { Key } from './i18n'
+import { t, type Key } from './i18n'
 
 export type HistorySource = 'live' | 'system' | 'file'
 export type HistoryEntry = { id: string; title: string; source: HistorySource | null; language: string | null; createdAtMs: number | null; durationMs: number | null; edited: boolean; summarized: boolean; excerpt: string }
@@ -71,6 +71,14 @@ async function insert(id: string) {
     await enqueue(() => invoke('history_save', { session }))
     if (sessionId.value === id) { savedEdits = undefined; savedSummary = ''; history.error = ''; history.savedId = id }
   } catch (error) { wanted = ''; report(id, error) } finally { if (inserting === id) inserting = '' }
+}
+
+/** Saves a dictation as its own entry, apart from the session on screen. Rust also refuses while history is off. */
+export async function saveDictation(segments: Segment[]) {
+  if (!history.enabled || !segments.length) return
+  validateTranscript({ segments })
+  const session = { id: crypto.randomUUID(), title: t('dictation_history_title'), source: 'live', language: '', durationMs: segments.at(-1)!.endMs, segments }
+  await enqueue(() => invoke('history_save', { session }))
 }
 
 function send() {

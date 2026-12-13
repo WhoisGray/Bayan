@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 
 const capability = async name => JSON.parse(await readFile(new URL(`../../apps/desktop/src-tauri/capabilities/${name}.json`, import.meta.url), 'utf8'))
 
@@ -18,4 +18,9 @@ test('window capabilities grant only the required core APIs', async () => {
     'process:allow-restart',
   ])
   assert.deepEqual(captions.permissions, ['core:window:allow-close'])
+})
+
+test('the dictation indicator and the shortcut plugin get no webview permissions', async () => {
+  const folder = new URL('../../apps/desktop/src-tauri/capabilities/', import.meta.url)
+  assert.deepEqual((await readdir(folder)).filter(name => name.endsWith('.json')).sort(), ['captions.json', 'default.json'])
 })

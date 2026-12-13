@@ -5,6 +5,7 @@ import { AudioLines, FileAudio2, History as HistoryIcon, House, Info, NotebookPe
 import { t, statusMessage, stateLabel, formatNumber } from './i18n'
 import { active, ffmpeg, runtime, start, status, stop, view, type View } from './store'
 import { loadHistory } from './history'
+import { startDictation } from './dictation'
 import { useStoreRevision } from './react-store'
 import { version } from '../../../package.json'
 import DesktopUpdate from './components/DesktopUpdate'
@@ -43,6 +44,7 @@ export default function App() {
     if (isTauri()) void getCurrentWindow().setTitle(title).catch(() => {})
   }, [title])
   useEffect(() => { void start(); void loadHistory(); return stop }, [])
+  useEffect(() => startDictation(), [])
   useEffect(() => { main.current?.scrollTo(0, 0) }, [selected])
   return <div className="studio-shell"><aside className="studio-sidebar">
     <div className="brand"><img src={brand} width="46" height="46" alt="" /><div><strong>{t('appName')}</strong><small>{t('tagline')} · <bdi dir="ltr">v{version}</bdi></small></div></div>
