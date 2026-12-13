@@ -31,6 +31,10 @@ test('transcription views render their existing actions and empty states', async
     assert.doesNotMatch(renderToStaticMarkup(createElement(files.default)), /Try converting the WMA file to WAV/)
     store.status.value = { state: 'error' }
     store.source.value = 'live'
+    store.status.value = { state: 'error', message: 'Microphone denied' }
+    assert.doesNotMatch(renderToStaticMarkup(createElement(files.default)), /Microphone denied/)
+    assert.match(renderToStaticMarkup(createElement(live.default)), /Microphone denied/)
+    assert.deepEqual([59.97, 119.7, 125].map(files.duration), ['1 min 0 s', '2 min 0 s', '2 min 5 s'])
     assert.doesNotMatch(renderToStaticMarkup(createElement(files.default)), /Try converting the WMA file to WAV/)
     store.source.value = 'file'
     store.committed.value = [{ id: 's1', startMs: 1000, endMs: 2000, words: [{ id: 'w1', text: 'كتاب', startMs: 1000, endMs: 1400 }, { id: 'w2', text: 'ها', startMs: 1400, endMs: 2000, join: true }] }]

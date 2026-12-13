@@ -75,9 +75,18 @@ test('pending native registrations are released on stop and restart registers on
     await store.action('transcribe_file')
     assert.equal(channels.at(-1), firstChannel, 'declining replacement does not open the picker')
     assert.equal(store.transcript.value.segments[0].words[0].text, 'final')
+    assert.equal(store.statusOwner.value, 'live')
+    for (const command of ['start_recording', 'start_system', 'start_meeting']) {
+      const before = commands.filter(name => name === command).length
+      await store.action(command)
+      assert.equal(commands.filter(name => name === command).length, before, `${command} asks before replacing a transcript`)
+    }
+    await store.askToClear()
+    assert.equal(store.transcript.value.segments[0].words[0].text, 'final', 'declining keeps the transcript')
     confirmReplacement = true
     await store.action('transcribe_file')
     const pickerChannel = channels.at(-1)
+    assert.deepEqual([store.source.value, store.statusOwner.value], ['live', 'file'], 'the status belongs to the picker before a file replaces the transcript')
     assert.deepEqual([store.settings.fastFiles, store.settings.fastWorkers], [true, 4], 'damaged settings fall back to defaults')
     assert.deepEqual(fileWorkers, [4], 'Fast mode is on by default')
     store.settings.fastWorkers = 2
@@ -103,6 +112,9 @@ test('pending native registrations are released on stop and restart registers on
     assert.equal(store.currentLanguage.value, '')
     assert.equal(store.source.value, 'live')
     nextChannel.onmessage({ type: 'status', payload: { state: 'idle', code: 'done' } })
+    nextChannel.onmessage({ type: 'event', payload: { type: 'commit', words: [{ text: 'gone', start: 0, end: 1 }] } })
+    await store.askToClear()
+    assert.equal(store.hasTranscript.value, false)
     const oldChannel = nextChannel
     store.stop()
     oldChannel.onmessage({ type: 'status', payload: { state: 'error', code: 'stale' } })

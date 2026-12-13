@@ -71,7 +71,10 @@ test('cancelling keeps the streamed text and shows no error; failures show their
   assert.deepEqual([ai.summary.id, ai.summary.text, ai.summary.truncated, ai.summary.error], ['', 'half', true, ''])
   reply = () => Promise.reject('rate_limited')
   await ai.summarize('text', 'short', 'same')
-  assert.equal(ai.summary.error, 'ai_error_rate_limited')
+  assert.deepEqual([ai.summary.error, ai.summary.text, ai.summary.truncated], ['ai_error_rate_limited', 'half', true], 'the earlier summary stays')
+  reply = (command, _, send) => { send({ type: 'delta', text: 'new' }); return Promise.reject('offline') }
+  await ai.summarize('text', 'short', 'same')
+  assert.deepEqual([ai.summary.error, ai.summary.text], ['ai_error_offline', 'half'])
 })
 
 test('a new transcript cancels the running summary and ignores its late reply', async () => {

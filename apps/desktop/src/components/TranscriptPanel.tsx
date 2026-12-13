@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createTranscriptFollower } from './transcript-follow'
 import { AudioLines, Copy, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
-import { active, audio, clearTranscript, committed, exportSelected, hasTranscript, liveProjection, notice, partial, settings } from '../store'
+import { active, askToClear, audio, committed, exportSelected, hasTranscript, liveProjection, notice, partial, settings } from '../store'
 import { useStoreRevision } from '../react-store'
 import SegmentCard from './SegmentCard'
 import ExportControl from './ExportControl'
@@ -32,7 +32,8 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
   const followPlayback = useCallback((element: HTMLElement) => follower.current?.followPlayback(element), [])
   useLayoutEffect(() => {
     if (!hasTranscript.value) follower.current?.reset()
-    else follower.current?.update()
+    // A finished transcript opens at the top; only growing text is followed.
+    else if (active.value) follower.current?.update()
   }, [projection])
   async function copyText() {
     const copied = await copyTranscript(
@@ -48,7 +49,7 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
         <label className="toggle"><input type="checkbox" checked={showTimes} onChange={event => setShowTimes(event.target.checked)} /> {t('timestamps')}</label>
         <button type="button" className="ghost" onClick={copyText}><Copy size={15} />{t('copy')}</button>
         <ExportControl disabled={active.value} />
-        <button type="button" className="ghost" disabled={active.value} onClick={clearTranscript}><Trash2 size={15} />{t('clear')}</button>
+        <button type="button" className="ghost" disabled={active.value} onClick={() => void askToClear()}><Trash2 size={15} />{t('clear')}</button>
       </div>}
     </div>
     {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}

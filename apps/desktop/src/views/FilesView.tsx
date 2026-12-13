@@ -2,14 +2,14 @@ import { Select } from '../components/Select'
 import { Button } from 'glisse'
 import { FileAudio2, FileUp } from 'lucide-react'
 import { t, statusMessage, stateLabel, formatNumber, formatDecimal } from '../i18n'
-import { action, active, channelSpeakers, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status, settings, lastRun, type RunStats } from '../store'
+import { action, active, channelSpeakers, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status, statusOwner, settings, lastRun, type RunStats } from '../store'
 import { useStoreRevision } from '../react-store'
 import TranscriptPanel from '../components/TranscriptPanel'
 
-function duration(seconds: number) {
-  if (seconds < 60) return `${formatDecimal(seconds)} ${t('unit_seconds')}`
-  const minutes = Math.floor(seconds / 60)
-  return `${formatNumber(minutes)} ${t('unit_minutes')} ${formatNumber(Math.round(seconds % 60))} ${t('unit_seconds')}`
+export function duration(seconds: number) {
+  const total = Math.round(seconds)
+  if (total < 60) return `${formatDecimal(seconds)} ${t('unit_seconds')}`
+  return `${formatNumber(Math.floor(total / 60))} ${t('unit_minutes')} ${formatNumber(total % 60)} ${t('unit_seconds')}`
 }
 
 function RunSummary({ run }: { run: RunStats }) {
@@ -24,12 +24,13 @@ function RunSummary({ run }: { run: RunStats }) {
 export default function FilesView() {
   useStoreRevision()
   const s = status.value
-  const message = statusMessage(s)
+  const own = (statusOwner.value ?? 'file') === 'file'
+  const message = own && statusMessage(s)
   const showTranscript = hasTranscript.value || audio.seconds > 0 || !!notice.value
   return <div className="view">
     <header className="desk-head">
       <h1 id="file-title">{t('nav_files')}</h1>
-      <span className={`chip${s.state === 'error' ? ' bad' : ''}`}><span className="dot" />{stateLabel(s.state)}</span>
+      {own && <span className={`chip${s.state === 'error' ? ' bad' : ''}`}><span className="dot" />{stateLabel(s.state)}</span>}
     </header>
     <section className="panel" aria-labelledby="file-title">
       {active.value && source.value === 'file' && fileName.value && s.code !== 'choose_file'

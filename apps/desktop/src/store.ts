@@ -152,6 +152,9 @@ export const committed = ref<Segment[]>([])
 export const partial = ref<Word[]>([])
 export const fileName = ref('')
 export const source = ref<Source | null>(null)
+/** The kind of session `status` is about. It differs from `source` until a new session replaces the transcript. */
+const statusSource = ref<Source | null>(null)
+export const statusOwner = computed(() => statusSource.value ?? source.value)
 /** Identifies the transcript on screen from its start until it is cleared or replaced. */
 export const sessionId = ref('')
 /** Corrections made in the editor, keyed by word id. The original words are never modified. */
@@ -441,22 +444,32 @@ export async function nativeConfirm(title: string, message: string): Promise<boo
   }
 }
 
-function confirmReplace(): Promise<boolean> {
+/** Clears the transcript on screen after the user agrees. */
+export async function askToClear() {
+  if (await nativeConfirm(t('clear_title'), t('clear_confirm')) && !active.value) clearTranscript()
+}
+
+function confirmReplace(file: boolean): Promise<boolean> {
+  if (!file) return nativeConfirm(t('replace_title'), t('replace_confirm'))
   const fa = settings.locale === 'fa'
   return nativeConfirm(fa ? 'فایل جدید' : 'New file', fa
     ? 'با انتخاب فایل جدید، متن، ویرایش‌ها و صدای جلسهٔ فعلی پاک می‌شوند. پیش از ادامه خروجی بگیرید. اگر انتخاب فایل را لغو کنید، جلسهٔ فعلی باقی می‌ماند. ادامه می‌دهید؟'
     : 'Selecting a new file will replace the current transcript, edits and session audio. Export anything you need first. Cancelling the file picker keeps the current session. Continue?')
 }
 
+const sources = { start_recording: 'live', start_system: 'system', start_meeting: 'meeting', transcribe_file: 'file' } as const
 export async function action(command: 'start_recording' | 'start_system' | 'start_meeting' | 'stop_recording' | 'transcribe_file') {
   if (!isDesktop || operation.value) return
   if (!listenersReady) {
     if (!started && status.value.state === 'error') await start()
     if (!listenersReady || operation.value) return
   }
-  if (command === 'transcribe_file') {
+  if (command !== 'stop_recording') {
     if (active.value) return
-    if ((hasTranscript.value || audio.seconds > 0) && !await confirmReplace()) return
+    if ((hasTranscript.value || audio.seconds > 0) && !await confirmReplace(command === 'transcribe_file')) return
+    // A second click or a dictation can start something while the question is open.
+    if (operation.value || active.value) return
+    statusSource.value = sources[command]
   }
   notice.value = ''
   operation.value = true
@@ -529,6 +542,7 @@ let activeChannelSequence = 0
 export async function start() {
   if (started) return
   started = true
+  statusSource.value = null
   const current = ++generation
   applySettings()
   if (!isDesktop) { status.value = { state: 'error', code: 'desktop_only' }; return }

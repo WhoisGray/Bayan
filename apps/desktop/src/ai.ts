@@ -43,6 +43,7 @@ export const cancelSummary = () => invoke('ai_cancel', { id: summary.id })
 
 export async function summarize(text: string, template: SummaryTemplate, language: SummaryLanguage) {
   const id = crypto.randomUUID()
+  const previous = { text: summary.text, truncated: summary.truncated }
   Object.assign(summary, idle, { id })
   let pending = ''
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +61,13 @@ export async function summarize(text: string, template: SummaryTemplate, languag
     if (current()) Object.assign(summary, { text: result.text, truncated: result.truncated })
   } catch (error) {
     clearTimeout(timer)
-    if (current()) { flush(); if (error !== 'cancelled') summary.error = aiErrorKey(error); summary.truncated = !!summary.text }
+    if (current()) {
+      flush()
+      if (error !== 'cancelled') summary.error = aiErrorKey(error)
+      // A failed attempt must not cost the user the summary they already had.
+      if (previous.text && (summary.error || !summary.text)) Object.assign(summary, previous)
+      else summary.truncated = !!summary.text
+    }
   } finally {
     clearTimeout(timer)
     if (current()) summary.id = ''
