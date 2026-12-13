@@ -52,6 +52,8 @@ test('transcription views render their existing actions and empty states', async
     assert.doesNotMatch(filesPersian, /ffmpeg|demuxer|ASF/i)
     assert.match(filesPersian, /فایل WMA را به WAV تبدیل کنید/)
     assert.match(filesPersian, /transcript-panel/)
+    assert.match(filesPersian, /file-picker compact/)
+    assert.doesNotMatch(filesEnglish, /file-picker compact/)
     const persian = renderToStaticMarkup(createElement(editor.default))
     assert.match(persian, /نتیجهٔ بعدی: Enter؛ نتیجهٔ قبلی: Shift\+Enter/)
     assert.match(persian, /aria-describedby="editor-search-shortcut editor-search-status"/)

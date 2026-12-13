@@ -161,6 +161,9 @@ button.chip.speaker:hover { border-color: var(--outline); color: var(--on-surfac
 .file-picker { display: grid; justify-items: center; gap: 6px; padding: clamp(24px, 5vw, 56px) 18px; }
 .file-picker > svg { color: var(--primary-container); margin-block-end: 8px; }
 .view .lg-button[data-variant="filled"]:not([data-tint]):disabled { opacity: 1; --lg-fill: var(--surface-highest); color: var(--on-surface-variant); }
+/* The introduction gives way to a finished transcript. */
+.file-picker.compact { padding-block: 0 18px; }
+.file-picker.compact > :is(svg, h2, p) { display: none; }
 .file-picker h2 { font-size: 18px; font-weight: 600; }
 .file-picker > p { color: var(--on-surface-variant); font-size: 13px; }
 .file-picker .controls { padding-block: 18px 0; }
@@ -314,8 +317,9 @@ html[dir=rtl] .lg-button[data-icon]:not([data-icon="only"]) { padding-inline: ca
 .studio-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
 .studio-status .busy { background: var(--warn); }
 .studio-status .recording, .studio-status .error { background: var(--rec); }
-.studio-shell .main { overflow: auto; scrollbar-color: #536562 transparent; }
-.view { max-width: 1280px; padding: clamp(22px, 3vw, 46px); gap: 22px; }
+/* A grid, because WebKit shifts an auto-margin block by the width of a left (RTL) scrollbar. */
+.studio-shell .main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: auto; scrollbar-color: #536562 transparent; }
+.view { width: 100%; max-width: 1280px; padding: clamp(22px, 3vw, 46px); gap: 22px; }
 .view-head h1, .desk-head h1 { font-size: clamp(25px, 3vw, 36px); line-height: 1.2; font-weight: 650; }
 html[lang=en] :is(.view-head, .desk-head, .studio-intro) :is(h1,h2) { letter-spacing: -.045em; }
 .desk-head, .studio-section h2, .device-label, .summary-actions, .live-desk .panel-head h2 { display: flex; align-items: center; gap: 9px; }

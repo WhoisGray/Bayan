@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Bayan",
+        "theme": "Dark",
         "width": 1100,
         "height": 760,
         "minWidth": 680,

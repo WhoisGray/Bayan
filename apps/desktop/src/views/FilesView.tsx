@@ -35,7 +35,7 @@ export default function FilesView() {
     <section className="panel" aria-labelledby="file-title">
       {active.value && source.value === 'file' && fileName.value && s.code !== 'choose_file'
         ? <div className="file-in-progress"><div><FileUp size={17} /><strong dir="auto">{fileName.value}</strong></div><Button onClick={() => void action('stop_recording')}>{t('cancel')}</Button></div>
-        : <div className="file-picker">
+        : <div className={`file-picker${hasTranscript.value ? ' compact' : ''}`}>
           <FileAudio2 size={36} strokeWidth={1.5} aria-hidden="true" />
           <h2>{t('files_title')}</h2>
           <p>{t('home_privacy_value')}</p>
