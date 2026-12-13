@@ -16,6 +16,7 @@ serde_json = "1"
 asr-native = { path = "../../../crates/asr-native" }
 audio-processing = { path = "../../../crates/audio-processing" }
 sttban-file-audio = { path = "../../../crates/file-audio" }
+sttban-history-storage = { path = "../../../crates/history-storage" }
 rfd = "0.15"
 tempfile = "3"
 tauri-plugin-updater = "2"
@@ -26,4 +27,5 @@ tokio = { version = "1", features = ["macros", "sync"] }
 keyring = "4"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["rt", "time"] }

@@ -15,6 +15,7 @@ pub mod private_preflight;
 mod safe_open;
 mod search;
 
+pub use rusqlite;
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
 pub const MAX_PAGE_SIZE: usize = 100;
