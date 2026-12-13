@@ -22,9 +22,9 @@ pub const MAX_PAGE_SIZE: usize = 100;
 const APPLICATION_ID: i64 = 0x53545442; // STTB
 
 /// One entry per schema version. Append only: a released entry must never change.
-/// New tables such as `speakers` or `reports` go into a new entry and should refer to
-/// `transcripts(id) ON DELETE CASCADE`; foreign keys are already enforced.
-const MIGRATIONS: [&str; 3] = [
+/// New tables such as `reports` go into a new entry and should refer to
+/// `transcripts(id) ON DELETE CASCADE`, as `speakers` does; foreign keys are enforced.
+const MIGRATIONS: [&str; 4] = [
     "CREATE TABLE transcripts (
                     id TEXT PRIMARY KEY NOT NULL,
                     raw_text TEXT NOT NULL,
@@ -43,6 +43,13 @@ const MIGRATIONS: [&str; 3] = [
      ALTER TABLE transcripts ADD COLUMN edits_json TEXT;
      ALTER TABLE transcripts ADD COLUMN words_json TEXT;
      CREATE INDEX transcripts_by_date ON transcripts (created_at_ms DESC, id);",
+    "CREATE TABLE speakers (
+                    transcript_id TEXT NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE,
+                    id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    color TEXT NOT NULL,
+                    PRIMARY KEY (transcript_id, id)
+                ) WITHOUT ROWID",
 ];
 const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -91,7 +98,8 @@ impl From<std::io::Error> for OpenError {
 }
 
 /// Timestamps are caller-supplied Unix milliseconds; None denotes unknown legacy data.
-/// The raw text and words never change after insertion.
+/// The raw text never changes after insertion. `words_json` may be replaced when segments
+/// are split or change speaker; the caller makes sure that the words stay the same.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Transcript {
     pub id: String,
@@ -108,6 +116,15 @@ pub struct Transcript {
     pub summary_truncated: bool,
     pub edits_json: Option<String>,
     pub words_json: Option<String>,
+    pub speakers: Vec<Speaker>,
+}
+
+/// `words_json` refers to a speaker by `id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Speaker {
+    pub id: String,
+    pub name: String,
+    pub color: String,
 }
 
 /// A list row. `excerpt` is a short piece of the text, around the match when searching.
@@ -125,11 +142,15 @@ pub struct HistoryEntry {
 }
 
 /// The parts of a session that may change after it was saved. `summary: None` keeps the saved one.
+/// With `words_json`, `speakers` replaces all saved speakers. Without it the saved segments
+/// still refer to the saved speakers, so only those are updated and none is added or removed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Changes {
     pub edited_text: Option<String>,
     pub edits_json: Option<String>,
     pub summary: Option<(String, bool)>,
+    pub words_json: Option<String>,
+    pub speakers: Vec<Speaker>,
 }
 
 #[derive(Debug)]
@@ -196,18 +217,20 @@ impl HistoryStore {
 
     /// Inserts a new transcript. Existing IDs are never silently overwritten.
     pub fn insert(&self, transcript: &Transcript) -> rusqlite::Result<()> {
-        self.connection.execute(
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO transcripts (id, raw_text, normalized_text, edited_text, created_at_ms, updated_at_ms,
                 title, source, language, duration_ms, summary, summary_truncated, edits_json, words_json)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![transcript.id, transcript.raw_text, transcript.normalized_text, transcript.edited_text, transcript.created_at_ms, transcript.updated_at_ms,
                 transcript.title, transcript.source, transcript.language, transcript.duration_ms, transcript.summary, transcript.summary_truncated, transcript.edits_json, transcript.words_json],
         )?;
-        Ok(())
+        insert_speakers(&transaction, &transcript.id, &transcript.speakers)?;
+        transaction.commit()
     }
 
     pub fn get(&self, id: &str) -> rusqlite::Result<Option<Transcript>> {
-        self.connection
+        let transcript = self.connection
             .query_row(
                 "SELECT id, raw_text, normalized_text, edited_text, created_at_ms, updated_at_ms, title, source, language,
                     duration_ms, summary, coalesce(summary_truncated, 0), edits_json, words_json FROM transcripts WHERE id = ?1",
@@ -228,23 +251,43 @@ impl HistoryStore {
                         summary_truncated: row.get(11)?,
                         edits_json: row.get(12)?,
                         words_json: row.get(13)?,
+                        speakers: Vec::new(),
                     })
                 },
             )
-            .optional()
+            .optional()?;
+        let Some(mut transcript) = transcript else { return Ok(None) };
+        transcript.speakers = self.connection
+            .prepare("SELECT id, name, color FROM speakers WHERE transcript_id = ?1 ORDER BY id")?
+            .query_map([id], |row| Ok(Speaker { id: row.get(0)?, name: row.get(1)?, color: row.get(2)? }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(transcript))
     }
 
-    /// Saves edits and, if given, a summary. Returns whether the record exists.
+    /// Saves edits, speakers and, if given, a summary and segments. Returns whether the record exists.
     pub fn update(&self, id: &str, changes: &Changes, updated_at_ms: i64) -> rusqlite::Result<bool> {
         let (summary, truncated) = match &changes.summary {
             Some((text, truncated)) => (Some(text), Some(truncated)),
             None => (None, None),
         };
-        Ok(self.connection.execute(
+        let transaction = self.connection.unchecked_transaction()?;
+        let found = transaction.execute(
             "UPDATE transcripts SET edited_text = ?2, edits_json = ?3, updated_at_ms = ?4,
-                summary = coalesce(?5, summary), summary_truncated = coalesce(?6, summary_truncated) WHERE id = ?1",
-            params![id, changes.edited_text, changes.edits_json, updated_at_ms, summary, truncated],
-        )? != 0)
+                summary = coalesce(?5, summary), summary_truncated = coalesce(?6, summary_truncated),
+                words_json = coalesce(?7, words_json) WHERE id = ?1",
+            params![id, changes.edited_text, changes.edits_json, updated_at_ms, summary, truncated, changes.words_json],
+        )? != 0;
+        if found && changes.words_json.is_some() {
+            transaction.execute("DELETE FROM speakers WHERE transcript_id = ?1", [id])?;
+            insert_speakers(&transaction, id, &changes.speakers)?;
+        } else if found {
+            let mut statement = transaction.prepare("UPDATE speakers SET name = ?3, color = ?4 WHERE transcript_id = ?1 AND id = ?2")?;
+            for speaker in &changes.speakers {
+                statement.execute(params![id, speaker.id, speaker.name, speaker.color])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(found)
     }
 
     pub fn rename(&self, id: &str, title: &str, updated_at_ms: i64) -> rusqlite::Result<bool> {
@@ -314,6 +357,14 @@ impl HistoryStore {
             .execute("DELETE FROM transcripts WHERE id = ?1", [id])?
             != 0)
     }
+}
+
+fn insert_speakers(connection: &Connection, transcript_id: &str, speakers: &[Speaker]) -> rusqlite::Result<()> {
+    let mut statement = connection.prepare("INSERT INTO speakers (transcript_id, id, name, color) VALUES (?1, ?2, ?3, ?4)")?;
+    for speaker in speakers {
+        statement.execute(params![transcript_id, speaker.id, speaker.name, speaker.color])?;
+    }
+    Ok(())
 }
 
 /// The text to show for a matching row, or None if a search word is missing from it.
@@ -638,14 +689,43 @@ mod tests {
     }
 
     #[test]
-    fn later_tables_can_cascade_on_delete() {
+    fn speakers_follow_their_transcript() {
         let store = memory();
-        store.connection.execute_batch("CREATE TABLE speakers (id INTEGER PRIMARY KEY, transcript_id TEXT NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE)").unwrap();
-        store.insert(&Transcript { id: "a".into(), ..Default::default() }).unwrap();
-        store.connection.execute_batch("INSERT INTO speakers (transcript_id) VALUES ('a')").unwrap();
-        assert!(store.connection.execute_batch("INSERT INTO speakers (transcript_id) VALUES ('none')").is_err());
+        let speaker = |id: &str, name: &str| Speaker { id: id.into(), name: name.into(), color: "#7cc7ff".into() };
+        let saved = |id: &str| store.get(id).unwrap().unwrap().speakers;
+        for id in ["a", "b"] {
+            store.insert(&Transcript { id: id.into(), words_json: Some("[1]".into()), speakers: vec![speaker("sp1", "One"), speaker("sp2", "Two")], ..Default::default() }).unwrap();
+        }
+        // A rename alone changes names only, because the saved segments still refer to both speakers.
+        let rename = Changes { speakers: vec![speaker("sp1", "Sara"), speaker("sp9", "Nobody")], ..Default::default() };
+        assert!(store.update("a", &rename, 1).unwrap());
+        assert_eq!(saved("a"), [speaker("sp1", "Sara"), speaker("sp2", "Two")]);
+        assert_eq!(store.get("a").unwrap().unwrap().words_json.as_deref(), Some("[1]"));
+        let merge = Changes { words_json: Some("[2]".into()), speakers: vec![speaker("sp1", "Sara")], ..Default::default() };
+        assert!(store.update("a", &merge, 2).unwrap());
+        assert!(!store.update("none", &merge, 2).unwrap());
+        assert_eq!((saved("a"), store.get("a").unwrap().unwrap().words_json.as_deref()), (vec![speaker("sp1", "Sara")], Some("[2]")));
+        assert_eq!(saved("b").len(), 2);
+        // A failed save leaves nothing behind.
+        let twice = Transcript { id: "c".into(), speakers: vec![speaker("sp1", "x"), speaker("sp1", "y")], ..Default::default() };
+        assert!(store.insert(&twice).is_err());
+        assert_eq!(store.get("c").unwrap(), None);
+        let broken = Changes { words_json: Some("[3]".into()), speakers: twice.speakers, ..Default::default() };
+        assert!(store.update("a", &broken, 3).is_err());
+        assert_eq!((saved("a"), store.get("a").unwrap().unwrap().words_json.as_deref()), (vec![speaker("sp1", "Sara")], Some("[2]")));
         assert!(store.delete("a").unwrap());
-        assert_eq!(store.connection.query_row("SELECT count(*) FROM speakers", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(store.connection.query_row("SELECT count(*) FROM speakers", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
+    }
+
+    #[test]
+    fn migrates_v3_and_keeps_its_sessions() {
+        let c = Connection::open_in_memory().unwrap();
+        for migration in &MIGRATIONS[..3] { c.execute_batch(migration).unwrap(); }
+        c.execute_batch("INSERT INTO transcripts (id, raw_text, title, words_json) VALUES ('old', 'words', 'Name', '[]'); PRAGMA application_id=1398035522; PRAGMA user_version=3;").unwrap();
+        let store = HistoryStore::from_connection(c).unwrap();
+        let expected = Transcript { id: "old".into(), raw_text: "words".into(), title: Some("Name".into()), words_json: Some("[]".into()), ..Default::default() };
+        assert_eq!(store.get("old").unwrap(), Some(expected));
+        assert!(HistoryStore::from_connection(store.connection).is_ok());
     }
 
     #[test]
@@ -678,7 +758,7 @@ mod tests {
         let store = memory();
         let saved = Transcript { id: "a".into(), raw_text: "private".into(), words_json: Some("[]".into()), created_at_ms: Some(1), ..Default::default() };
         store.insert(&saved).unwrap();
-        let mut changes = Changes { edited_text: Some("edited".into()), edits_json: Some("[1]".into()), summary: Some(("sum".into(), true)) };
+        let mut changes = Changes { edited_text: Some("edited".into()), edits_json: Some("[1]".into()), summary: Some(("sum".into(), true)), ..Default::default() };
         assert!(!store.update("missing", &changes, 2).unwrap());
         assert!(store.update("a", &changes, 2).unwrap());
         changes = Changes::default();
@@ -780,11 +860,11 @@ mod tests {
         // Hold the shared in-memory database open while another connection is rejected.
         let uri = "file:history_future_test?mode=memory&cache=shared";
         let keeper = Connection::open(uri).unwrap();
-        keeper.execute_batch("PRAGMA application_id = 1398035522; PRAGMA user_version = 4; CREATE TABLE future (value TEXT); INSERT INTO future VALUES ('keep');").unwrap();
+        keeper.execute_batch("PRAGMA application_id = 1398035522; PRAGMA user_version = 5; CREATE TABLE future (value TEXT); INSERT INTO future VALUES ('keep');").unwrap();
         assert!(matches!(
             HistoryStore::open(uri),
             Err(OpenError::UnsupportedSchema {
-                found: 4,
+                found: 5,
                 supported: SCHEMA_VERSION
             })
         ));
@@ -792,7 +872,7 @@ mod tests {
             keeper
                 .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            4
+            5
         );
         assert_eq!(
             keeper

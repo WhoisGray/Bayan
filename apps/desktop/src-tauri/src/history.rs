@@ -3,7 +3,7 @@ use crate::{authorize_command, export_file, CommandWindow};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sttban_history_storage::{rusqlite, consent::StorageConsent, Changes, HistoryEntry, HistoryStore, OpenError, Transcript, MAX_PAGE_SIZE};
-use std::{path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 /// Stable codes the interface localizes. They carry no transcript text or file path.
@@ -18,6 +18,8 @@ const MAX_TITLE_CHARS: usize = 200;
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_WORD: usize = 16 * 1024;
 const MAX_ID: usize = 256;
+const MAX_SPEAKERS: usize = 100;
+const MAX_SPEAKER_NAME_CHARS: usize = 60;
 /// About eleven days; longer than any session the recognizer can hold.
 const MAX_DURATION_MS: i64 = 1_000_000_000;
 
@@ -46,7 +48,11 @@ impl From<OpenError> for HistoryError {
 pub struct Word { id: String, text: String, start_ms: f64, end_ms: f64, #[serde(default, skip_serializing_if = "Option::is_none")] join: Option<bool> }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Segment { id: String, start_ms: f64, end_ms: f64, words: Vec<Word> }
+pub struct Segment { id: String, start_ms: f64, end_ms: f64, words: Vec<Word>, #[serde(default, skip_serializing_if = "Option::is_none")] speaker_id: Option<String> }
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Speaker { name: String, color: String }
+type Speakers = BTreeMap<String, Speaker>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Edit { source_ids: Vec<String>, text: String }
@@ -56,11 +62,12 @@ pub struct Summary { text: String, truncated: bool }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NewSession { id: String, title: String, source: String, language: String, duration_ms: i64, segments: Vec<Segment> }
+pub struct NewSession { id: String, title: String, source: String, language: String, duration_ms: i64, segments: Vec<Segment>, speakers: Speakers }
 /// `edited_text` is the text as shown in the editor; it is stored for searching and previews.
+/// `segments` is sent when segments were split or changed speaker.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Revision { edits: Vec<Edit>, edited_text: String, summary: Option<Summary> }
+pub struct Revision { edits: Vec<Edit>, edited_text: String, summary: Option<Summary>, segments: Option<Vec<Segment>>, speakers: Speakers }
 
 fn check(ok: bool, error: HistoryError) -> Result<(), HistoryError> { if ok { Ok(()) } else { Err(error) } }
 fn check_id(id: &str) -> Result<(), HistoryError> {
@@ -77,28 +84,49 @@ fn to_json(value: &impl Serialize) -> Result<String, HistoryError> {
     Ok(text)
 }
 
+fn check_speakers(speakers: &Speakers) -> Result<(), HistoryError> {
+    check(speakers.len() <= MAX_SPEAKERS, HistoryError::TooLarge)?;
+    check(speakers.iter().all(|(id, Speaker { name, color })| {
+        let number = id.strip_prefix("sp").unwrap_or_default();
+        (1..=6).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) && !number.starts_with('0')
+            && !name.is_empty() && name.trim() == name && name.chars().count() <= MAX_SPEAKER_NAME_CHARS && !name.chars().any(char::is_control)
+            && color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    }), HistoryError::InvalidInput)
+}
+fn stored_speakers(speakers: Speakers) -> Vec<sttban_history_storage::Speaker> {
+    speakers.into_iter().map(|(id, Speaker { name, color })| sttban_history_storage::Speaker { id, name, color }).collect()
+}
+/// Checks the segments and returns their raw text.
+fn check_segments(segments: &[Segment], speakers: &Speakers) -> Result<String, HistoryError> {
+    check(!segments.is_empty(), HistoryError::InvalidInput)?;
+    check(segments.iter().map(|segment| segment.words.len()).sum::<usize>() <= MAX_WORDS, HistoryError::TooLarge)?;
+    let ordered = |start: f64, end: f64| start.is_finite() && end.is_finite() && start >= 0. && end >= start;
+    let named = |id: &str| !id.is_empty() && id.len() <= MAX_ID;
+    let mut raw_text = String::new();
+    for segment in segments {
+        check(named(&segment.id) && !segment.words.is_empty() && ordered(segment.start_ms, segment.end_ms), HistoryError::InvalidInput)?;
+        check(segment.speaker_id.as_ref().is_none_or(|id| speakers.contains_key(id)), HistoryError::InvalidInput)?;
+        if !raw_text.is_empty() { raw_text.push('\n'); }
+        for (i, word) in segment.words.iter().enumerate() {
+            check(named(&word.id) && !word.text.is_empty() && word.text.len() <= MAX_WORD && ordered(word.start_ms, word.end_ms), HistoryError::InvalidInput)?;
+            if i > 0 && word.join != Some(true) { raw_text.push(' '); }
+            raw_text.push_str(&word.text);
+        }
+    }
+    Ok(raw_text)
+}
+
 impl NewSession {
     fn validate(self, now: i64) -> Result<Transcript, HistoryError> {
         check_id(&self.id)?;
-        let known = ["live", "system", "file"].contains(&self.source.as_str()) && ["", "auto", "fa", "en"].contains(&self.language.as_str());
-        check(known && (0..=MAX_DURATION_MS).contains(&self.duration_ms) && !self.segments.is_empty(), HistoryError::InvalidInput)?;
-        check(self.segments.iter().map(|segment| segment.words.len()).sum::<usize>() <= MAX_WORDS, HistoryError::TooLarge)?;
-        let ordered = |start: f64, end: f64| start.is_finite() && end.is_finite() && start >= 0. && end >= start;
-        let named = |id: &str| !id.is_empty() && id.len() <= MAX_ID;
-        let mut raw_text = String::new();
-        for segment in &self.segments {
-            check(named(&segment.id) && !segment.words.is_empty() && ordered(segment.start_ms, segment.end_ms), HistoryError::InvalidInput)?;
-            if !raw_text.is_empty() { raw_text.push('\n'); }
-            for (i, word) in segment.words.iter().enumerate() {
-                check(named(&word.id) && !word.text.is_empty() && word.text.len() <= MAX_WORD && ordered(word.start_ms, word.end_ms), HistoryError::InvalidInput)?;
-                if i > 0 && word.join != Some(true) { raw_text.push(' '); }
-                raw_text.push_str(&word.text);
-            }
-        }
+        let known = ["live", "system", "meeting", "file"].contains(&self.source.as_str()) && ["", "auto", "fa", "en"].contains(&self.language.as_str());
+        check(known && (0..=MAX_DURATION_MS).contains(&self.duration_ms), HistoryError::InvalidInput)?;
+        check_speakers(&self.speakers)?;
+        let raw_text = check_segments(&self.segments, &self.speakers)?;
         Ok(Transcript {
             title: Some(title(&self.title)?), words_json: Some(to_json(&self.segments)?), id: self.id, raw_text,
             source: Some(self.source), language: Some(self.language), duration_ms: Some(self.duration_ms),
-            created_at_ms: Some(now), updated_at_ms: Some(now), ..Default::default()
+            created_at_ms: Some(now), updated_at_ms: Some(now), speakers: stored_speakers(self.speakers), ..Default::default()
         })
     }
 }
@@ -111,10 +139,13 @@ impl Revision {
             check(!edit.text.trim().is_empty() && edit.text.len() <= MAX_WORD, HistoryError::InvalidInput)?;
         }
         check(self.summary.as_ref().is_none_or(|summary| summary.text.len() <= MAX_SUMMARY), HistoryError::TooLarge)?;
+        check_speakers(&self.speakers)?;
+        if let Some(segments) = &self.segments { check_segments(segments, &self.speakers)?; }
         Ok(Changes {
             edits_json: if self.edits.is_empty() { None } else { Some(to_json(&self.edits)?) },
             edited_text: Some(self.edited_text),
             summary: self.summary.map(|summary| (summary.text, summary.truncated)),
+            words_json: self.segments.as_ref().map(to_json).transpose()?, speakers: stored_speakers(self.speakers),
         })
     }
 }
@@ -176,6 +207,7 @@ impl History {
         Ok(json!({
             "id": saved.id, "title": saved.title.unwrap_or_default(), "source": saved.source, "language": saved.language,
             "segments": parse(saved.words_json)?, "edits": parse(saved.edits_json)?,
+            "speakers": saved.speakers.into_iter().map(|speaker| (speaker.id, Speaker { name: speaker.name, color: speaker.color })).collect::<Speakers>(),
             "summary": saved.summary.map(|text| json!({"text": text, "truncated": saved.summary_truncated})),
         }))
     }
@@ -186,8 +218,16 @@ impl History {
     }
     fn update(&self, id: &str, revision: Revision) -> Result<(), HistoryError> {
         check_id(id)?;
+        let segments = revision.segments.clone();
         let changes = revision.validate()?;
-        check(self.writable()?.update(id, &changes, now())?, HistoryError::NotFound)
+        let store = self.writable()?;
+        if let Some(segments) = segments {
+            // Segments may be split or change speaker, but the recognized words must stay as they were.
+            let saved = store.get(id)?.ok_or(HistoryError::NotFound)?.words_json.unwrap_or_else(|| "[]".into());
+            let saved: Vec<Segment> = serde_json::from_str(&saved).map_err(|_| HistoryError::StorageFailed)?;
+            check(saved.iter().flat_map(|segment| &segment.words).eq(segments.iter().flat_map(|segment| &segment.words)), HistoryError::InvalidInput)?;
+        }
+        check(store.update(id, &changes, now())?, HistoryError::NotFound)
     }
     fn rename(&self, id: &str, name: &str) -> Result<(), HistoryError> {
         check_id(id)?;
@@ -261,12 +301,13 @@ mod tests {
     }
     fn word(id: &str, text: &str, join: Option<bool>) -> Word { Word { id: id.into(), text: text.into(), start_ms: 0., end_ms: 500.5, join } }
     fn session(id: &str) -> NewSession {
-        let segment = |id: &str, words| Segment { id: id.into(), start_ms: 0., end_ms: 500.5, words };
+        let segment = |id: &str, words| Segment { id: id.into(), start_ms: 0., end_ms: 500.5, words, speaker_id: None };
         NewSession { id: id.into(), title: " meeting.m4a ".into(), source: "file".into(), language: "fa".into(), duration_ms: 900,
-            segments: vec![segment("s1", vec![word("w1", "سلام", None), word("w2", "دنیا", Some(false)), word("w3", ".", Some(true))]), segment("s2", vec![word("w4", "hello", None)])] }
+            segments: vec![segment("s1", vec![word("w1", "سلام", None), word("w2", "دنیا", Some(false)), word("w3", ".", Some(true))]), segment("s2", vec![word("w4", "hello", None)])], speakers: Speakers::new() }
     }
+    fn speaker(name: &str) -> Speaker { Speaker { name: name.into(), color: "#7cc7ff".into() } }
     fn revision(text: &str, summary: Option<&str>) -> Revision {
-        Revision { edits: vec![Edit { source_ids: vec!["w4".into()], text: text.into() }], edited_text: text.into(), summary: summary.map(|text| Summary { text: text.into(), truncated: true }) }
+        Revision { edits: vec![Edit { source_ids: vec!["w4".into()], text: text.into() }], edited_text: text.into(), summary: summary.map(|text| Summary { text: text.into(), truncated: true }), segments: None, speakers: Speakers::new() }
     }
 
     #[test]
@@ -313,6 +354,44 @@ mod tests {
         let entry = &history.list("", 0, 10).unwrap()[0];
         assert_eq!((&entry["title"], &entry["edited"], &entry["summarized"], &entry["excerpt"]), (&json!("meeting.m4a"), &json!(true), &json!(true), &json!("goodbye")));
         assert_eq!(history.update("missing", revision("x", None)), Err(HistoryError::NotFound));
+    }
+
+    #[test]
+    fn speakers_are_saved_and_segments_may_split_but_never_change_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = opened(&dir);
+        let mut history = state.0.lock().unwrap();
+        history.set_enabled(true).unwrap();
+        let mut meeting = session("a");
+        meeting.source = "meeting".into();
+        meeting.speakers = Speakers::from([("sp1".into(), speaker("Me")), ("sp2".into(), speaker("Others"))]);
+        meeting.segments[0].speaker_id = Some("sp1".into());
+        meeting.segments[1].speaker_id = Some("sp2".into());
+        history.save(meeting.clone()).unwrap();
+        let saved = history.get("a").unwrap();
+        assert_eq!((&saved["speakers"], &saved["segments"][1]["speakerId"]), (&json!({"sp1": {"name": "Me", "color": "#7cc7ff"}, "sp2": {"name": "Others", "color": "#7cc7ff"}}), &json!("sp2")));
+        let change = |segments: Option<Vec<Segment>>, names: &[(&str, &str)]| Revision { segments, speakers: names.iter().map(|(id, name)| (id.to_string(), speaker(name))).collect(), ..revision("x", None) };
+        history.update("a", change(None, &[("sp1", "سارا"), ("sp2", "Others")])).unwrap();
+        assert_eq!(history.get("a").unwrap()["speakers"]["sp1"]["name"], "سارا");
+        // Split the first segment and give everything to one speaker.
+        let mut split = meeting.segments.clone();
+        let tail = split[0].words.split_off(1);
+        split.insert(1, Segment { id: "w2:split".into(), start_ms: 0., end_ms: 500.5, words: tail, speaker_id: None });
+        for segment in &mut split { segment.speaker_id = Some("sp1".into()); }
+        history.update("a", change(Some(split.clone()), &[("sp1", "سارا")])).unwrap();
+        let saved = history.get("a").unwrap();
+        assert_eq!((&saved["segments"], saved["speakers"].as_object().unwrap().len()), (&serde_json::to_value(&split).unwrap(), 1));
+        let invalid = Err(HistoryError::InvalidInput);
+        assert_eq!(history.update("a", change(Some(split.clone()), &[("sp2", "x")])), invalid, "unknown speaker");
+        let mut reworded = split.clone();
+        reworded[0].words[0].text = "other".into();
+        assert_eq!(history.update("a", change(Some(reworded), &[("sp1", "x")])), invalid);
+        assert_eq!(history.update("a", change(Some(split[1..].to_vec()), &[("sp1", "x")])), invalid);
+        assert_eq!(history.update("missing", change(Some(split), &[("sp1", "x")])), Err(HistoryError::NotFound));
+        for (id, name, color) in [("sp0", "a", "#7cc7ff"), ("x1", "a", "#7cc7ff"), ("sp1234567", "a", "#7cc7ff"), ("sp1", "", "#7cc7ff"), ("sp1", "a\nb", "#7cc7ff"), ("sp1", " a", "#7cc7ff"), ("sp1", &"a".repeat(61), "#7cc7ff"), ("sp1", "a", "red"), ("sp1", "a", "#7cc7fé")] {
+            assert_eq!(check_speakers(&Speakers::from([(id.into(), Speaker { name: name.into(), color: color.into() })])), invalid, "{id} {name} {color}");
+        }
+        assert_eq!(check_speakers(&(1..=101).map(|i| (format!("sp{i}"), speaker("a"))).collect()), Err(HistoryError::TooLarge));
     }
 
     #[test]
@@ -370,10 +449,10 @@ mod tests {
         let calls = [
             ("history_enabled", json!({}), json!(false)),
             ("history_set_enabled", json!({"enabled": true}), json!(null)),
-            ("history_save", json!({"session": {"id": "a", "title": "", "source": "live", "language": "", "durationMs": 1, "segments": segments}}), json!(null)),
-            ("history_update", json!({"id": "a", "revision": {"edits": [], "editedText": "x", "summary": null}}), json!(null)),
+            ("history_save", json!({"session": {"id": "a", "title": "", "source": "live", "language": "", "durationMs": 1, "segments": segments, "speakers": {}}}), json!(null)),
+            ("history_update", json!({"id": "a", "revision": {"edits": [], "editedText": "x", "summary": null, "segments": null, "speakers": {}}}), json!(null)),
             ("history_rename", json!({"id": "a", "title": "name"}), json!(null)),
-            ("history_get", json!({"id": "a"}), json!({"id": "a", "title": "name", "source": "live", "language": "", "segments": segments, "edits": [], "summary": null})),
+            ("history_get", json!({"id": "a"}), json!({"id": "a", "title": "name", "source": "live", "language": "", "segments": segments, "edits": [], "speakers": {}, "summary": null})),
             ("history_delete", json!({"id": "a"}), json!(null)),
             ("history_list", json!({"query": "", "offset": 0, "limit": 10}), json!([])),
         ];
