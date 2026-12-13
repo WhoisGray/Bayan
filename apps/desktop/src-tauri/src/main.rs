@@ -538,7 +538,8 @@ fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_
 fn confirm_replace(window: tauri::WebviewWindow, title: String, message: String) -> Result<bool, String> {
     authorize_command(window.label(), CommandWindow::Main)?;
     if title.len() > 200 || message.len() > 2000 { return Err("The question is too long".into()); }
-    let answer = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning)
+    // Without a parent, macOS draws a pop-up in another process, which reported OK for a cancelled question.
+    let answer = rfd::MessageDialog::new().set_parent(&window).set_level(rfd::MessageLevel::Warning)
         .set_title(&title).set_description(&message)
         .set_buttons(rfd::MessageButtons::OkCancel).show();
     Ok(matches!(answer, rfd::MessageDialogResult::Ok))

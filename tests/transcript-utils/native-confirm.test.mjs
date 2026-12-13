@@ -22,5 +22,7 @@ test('desktop questions use the native dialog, not window.confirm', async () => 
   }
   const main = await readFile(new URL('../src-tauri/src/main.rs', root), 'utf8')
   assert.match(main, /fn confirm_replace\(window: tauri::WebviewWindow[^)]*\)[^{]*\{\s*authorize_command\(window\.label\(\), CommandWindow::Main\)\?;/)
+  // A dialog without a parent is a pop-up from another macOS process, which answered OK when cancelled.
+  assert.match(main, /MessageDialog::new\(\)\.set_parent\(&window\)/)
   assert.match(main, /generate_handler!\[[^\]]*confirm_replace/)
 })
