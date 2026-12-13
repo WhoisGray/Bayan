@@ -117,12 +117,12 @@ export async function listHistory(query: string, offset: number): Promise<Histor
 }
 
 /** Shows a saved session in the editor. `confirmReplace` is asked when the current text would be lost. */
-export async function openSession(id: string, confirmReplace: () => boolean) {
+export async function openSession(id: string, confirmReplace: () => boolean | Promise<boolean>) {
   if (active.value) throw 'active'
   await flush()
   if (history.savedId !== id) {
     const kept = history.enabled && history.savedId !== '' && !history.error
-    if (hasTranscript.value && !kept && !confirmReplace()) return
+    if (hasTranscript.value && !kept && !await confirmReplace()) return
     const saved = await invoke<SavedSession>('history_get', { id })
     const parts = parseSessionParts(saved.segments, saved.edits)
     if (!parts.segments.length) throw 'storage_failed'

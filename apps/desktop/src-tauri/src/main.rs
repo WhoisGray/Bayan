@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use asr_native::{Command, Event, Response, Word, Worker};
+use asr_native::{parallel::{Piece, Splitter}, Command, Event, Response, Word, Worker};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}, thread, time::Duration};
@@ -287,6 +287,30 @@ fn capture_live(channel: &Channel<Value>, source: Source, stop: &AtomicBool, mut
     capture.join()
 }
 
+/// Decodes a file, keeping the samples for playback and handing them to `sink`.
+fn decode_session(channel: &Channel<Value>, path: &Path, audio: &Audio, stop: &AtomicBool, converted: &AtomicBool, mut sink: impl FnMut(&[f32]) -> Result<(), String>) -> Result<(), String> {
+    let mut last_update = None;
+    sttban_file_audio::decode_auto(path, |backend| {
+        converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
+    }, |samples| {
+        if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
+        let progress = {
+            let mut audio = audio.lock().map_err(|_| "Audio unavailable")?;
+            audio.push(samples);
+            if last_update.is_none_or(|last: std::time::Instant| last.elapsed() >= Duration::from_millis(350)) {
+                last_update = Some(std::time::Instant::now());
+                Some(audio_progress(&audio, true))
+            } else { None }
+        };
+        if let Some(progress) = progress { let _ = channel.send(json!({"type":"audio", "payload":progress})); }
+        sink(samples)
+    }).map(|_| ())
+}
+fn file_status(channel: &Channel<Value>, ffmpeg: bool) {
+    let code = if ffmpeg { "transcribing_ffmpeg" } else { "transcribing_file" };
+    status(channel, "processing", code, "Transcribing file");
+}
+
 fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>) -> Result<(), String> {
     // Start the decoder before model loading. Bounded read-ahead makes the first audio immediately playable.
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<f32>>(256);
@@ -294,20 +318,7 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
     thread::scope(|scope| {
         let converted = &converted;
         let decoder = scope.spawn(move || {
-            let mut last_update = None;
-            sttban_file_audio::decode_auto(path, |backend| {
-                converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
-            }, |samples| {
-                if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
-                let progress = {
-                    let mut audio = audio.lock().map_err(|_| "Audio unavailable")?;
-                    audio.push(samples);
-                    if last_update.is_none_or(|last: std::time::Instant| last.elapsed() >= Duration::from_millis(350)) {
-                        last_update = Some(std::time::Instant::now());
-                        Some(audio_progress(&audio, true))
-                    } else { None }
-                };
-                if let Some(progress) = progress { let _ = channel.send(json!({"type":"audio", "payload":progress})); }
+            decode_session(channel, path, audio, stop, converted, |samples| {
                 sender.send(samples.to_vec()).map_err(|_| "Transcription cancelled".into())
             })
         });
@@ -318,8 +329,7 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
                 if stop.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
                 let ffmpeg = converted.load(Ordering::Relaxed);
                 if reported != Some(ffmpeg) {
-                    let code = if ffmpeg { "transcribing_ffmpeg" } else { "transcribing_file" };
-                    status(channel, "processing", code, "Transcribing file");
+                    file_status(channel, ffmpeg);
                     reported = Some(ffmpeg);
                 }
                 push(worker, channel, samples)?;
@@ -335,7 +345,35 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
     })
 }
 
-fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, shared: SharedWorker, stop: Arc<AtomicBool>, language: String, source: Source) {
+/// Recognizes pieces of the file as they are decoded, on `workers` threads; see `asr_native::parallel`.
+fn transcribe_path_parallel(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, workers: usize) -> Result<(), String> {
+    // One queued piece per worker bounds the memory held for read-ahead.
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Piece>(workers);
+    let converted = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let converted = &converted;
+        let decoder = scope.spawn(move || {
+            let closed = |_| "Transcription cancelled".to_string();
+            let mut splitter = Splitter::default();
+            decode_session(channel, path, audio, stop, converted, |samples| {
+                splitter.push(samples).into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
+            })?;
+            splitter.finish().map_or(Ok(()), |piece| sender.send(piece).map_err(closed))
+        });
+        let recognition: Result<(), String> = (|| {
+            let (asr, vad) = model_paths(app)?;
+            let models = asr_native::load_pinned_models(&asr, &vad)?;
+            file_status(channel, converted.load(Ordering::Relaxed));
+            // `transcribe` owns the receiver, so a failure also releases the decoder.
+            asr_native::parallel::transcribe(&models, language, workers, receiver, stop, |event| emit_events(channel, vec![event]))
+        })();
+        let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly")?;
+        recognition?;
+        decoded
+    })
+}
+
+fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, shared: SharedWorker, stop: Arc<AtomicBool>, language: String, source: Source, workers: usize) {
     thread::spawn(move || {
         let mut began = false;
         let mut held = None;
@@ -353,7 +391,24 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
             let kind = match source { Source::File => "file", Source::System => "system", Source::Microphone => "live" };
             let _ = channel.send(json!({"type":"start", "payload":{"kind":kind, "name":name}}));
             status(&channel, "loading", "loading_model", "Loading the speech model");
-            if let Some(path) = path { return transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held); }
+            if let Some(path) = path {
+                let started = std::time::Instant::now();
+                // The streaming path is kept only where it is needed: both languages on one worker,
+                // where it also shows provisional words. See asr_native::parallel for why.
+                let result = if workers == 1 && language == "auto" {
+                    transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held)
+                } else {
+                    transcribe_path_parallel(&app, &channel, &path, &language, &audio, &stop, workers)
+                };
+                if result.is_ok() {
+                    // Wall time from the file choice to the last word, model loading and decoding included.
+                    let (audio_seconds, truncated) = audio.lock().map(|a| (a.seconds(), a.truncated())).unwrap_or((0.0, true));
+                    let _ = channel.send(json!({"type":"stats", "payload":{
+                        "workers":workers, "seconds":started.elapsed().as_secs_f64(),
+                        "audioSeconds":audio_seconds, "audioComplete":!truncated, "offline":language != "auto"}}));
+                }
+                return result;
+            }
             let worker = start_worker(&app, &shared, &language, &mut held)?;
             if stop.load(Ordering::Relaxed) { return finish(worker, &channel); }
             let consume = |samples: Vec<f32>| {
@@ -389,7 +444,7 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
 #[tauri::command]
 fn start_recording(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone, 1); Ok(())
 }
 #[tauri::command]
 async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
@@ -415,13 +470,26 @@ async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State
         cancel.store(true, Ordering::Relaxed);
         if let Ok(mut bridge) = app_for_cleanup.state::<Controller>().captions.lock() { bridge.widget = None; }
     });
-    launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::System);
+    launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::System, 1);
     Ok(())
 }
 #[tauri::command]
-fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
+fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, workers: usize, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File); Ok(())
+    // 0 means one per logical core. More than that only adds memory use and contention.
+    let cores = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let workers = if workers == 0 { cores } else { workers.min(cores) };
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File, workers); Ok(())
+}
+/// Native yes/no question (new file, restart for an update). The webview's `window.confirm`
+/// returns false at once inside Tauri on macOS, so the question uses a native dialog.
+#[tauri::command]
+fn confirm_replace(window: tauri::WebviewWindow, title: String, message: String) -> Result<bool, String> {
+    authorize_command(window.label(), CommandWindow::Main)?;
+    let answer = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning)
+        .set_title(&title).set_description(&message)
+        .set_buttons(rfd::MessageButtons::OkCancel).show();
+    Ok(matches!(answer, rfd::MessageDialogResult::Ok))
 }
 #[tauri::command]
 fn session_audio(window: tauri::WebviewWindow, state: State<'_, Controller>, start: usize) -> Result<tauri::ipc::Response, String> {
@@ -455,7 +523,7 @@ fn main() {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file,
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file, confirm_replace,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
             history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete])
         .run(tauri::generate_context!()).expect("failed to start Bayan");

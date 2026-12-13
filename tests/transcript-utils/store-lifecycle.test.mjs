@@ -7,7 +7,8 @@ test('pending native registrations are released on stop and restart registers on
   globalThis.localStorage = { getItem: () => null, setItem: () => {} }
   globalThis.document = { documentElement: { style: { setProperty() {} } } }
   let confirmReplacement = false
-  globalThis.window = { confirm: () => confirmReplacement }
+  // A window.confirm here would be ignored: the store must ask through the native dialog command.
+  globalThis.window = { confirm: () => { throw new Error('window.confirm is a no-op in the macOS webview') } }
   const active = new Set()
   let resolveFirst
   let calls = 0
@@ -17,6 +18,7 @@ test('pending native registrations are released on stop and restart registers on
   globalThis.__sttbanEventMock = {
     invoke: async (name, args) => {
       commands.push(name)
+      if (name === 'confirm_replace') return confirmReplacement
       if (name === 'caption_register') {
         calls++
         const entry = { id: args.id, channel: args.channel }

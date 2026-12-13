@@ -178,3 +178,46 @@ A second run fed 903.15 seconds through the same adapter and pinned worker. All 
 2026-12-03 (v0.1.4 and v0.2.0): Pushed conference capture and session TXT export at v0.1.4 (3b9a8be). The v0.2.0 workspace adds an offline glass waveform illustration, matching platform icons, a refractive action bar, mirrored navigation, responsive capture controls and reduced-motion support. The file shortcut opens the native file workflow with the current recognition language. The public README now links to the latest packaged release.
 
 Verification for v0.2.0 included eight transcript tests, vue-tsc/Vite, the optimized Apple Silicon bundle, its 0.2.0 metadata, both pinned model hashes and the ad hoc bundle signature. Captured the English workspace in the packaged macOS window. Headless Chrome with simulated native IPC rendered the Persian preview and checked both home actions, nonempty lens pixels, all six views at widths of 390, 680 and 1100 pixels, reduced motion, 180 committed segments and the TXT save payload after normal and interrupted capture. Physical conference capture and installation of other platform packages remain unverified.
+
+## 2026-12-13: faster file transcription
+
+Files with a chosen language now use TinyASR's offline full-context pass instead of the live session, split into 10–20 s pieces at pauses and spread over worker threads (default: one per logical core). Both languages keep the live session per piece. Passed: 76 frontend tests, the frontend build, Rust tests for asr-native (7, 6 ignored), the desktop crate (22), audio-processing (5), file-audio (20) and history-storage (17). The worker selector was rendered in the browser preview; it was not used in the desktop window.
+
+Measured on an Apple M4 (4 performance and 6 efficiency cores) with other load, synthetic English speech from `say`, decoding excluded, calling `asr_native::parallel` directly:
+
+| Audio | Previous app path (live session, 1 worker, both languages) | English, 1 worker | English, 10 workers | Both languages, 10 workers |
+|---|---|---|---|---|
+| 40 s | 8.9 s | 0.39 s | 0.33 s | 5.1 s |
+| 120 s | not measured | 1.15 s | 0.60 s | 8.2 s |
+
+Words matched the source text as well as or better than the live path (325 of 327 against 321 for the 120 s clip). The offline pass with both languages dropped 6 to 20 of 327 words, so it is not used.
+
+After each successful file transcription the file view shows the worker count, wall time from the file choice to the last word (model loading and decoding included), audio length and speed relative to real time.
+
+Not tested: Persian speech, the desktop window, files longer than 120 s on the new path, and decoding time of long compressed files.
+
+## 2026-12-13: second file could not be chosen
+
+After one file was transcribed, choosing another did nothing. The store asked "replace the current session?" with `window.confirm`, which returns false at once in the macOS webview, so the picker never opened. The question (and the ones before installing an update and before opening a saved session from History) now goes through a native `rfd` dialog via the `confirm_replace` command. `tests/transcript-utils/native-confirm.test.mjs` rejects `window.confirm` in desktop sources; the lifecycle test answers the native command instead. Passed: 77 frontend tests, desktop crate tests (22), frontend build.
+
+## 2026-12-13: real Persian recording (44 min 33 s interview, m4a)
+
+In the app: 10 workers, 14.7 s including model loading and decoding. Harness on the same file under other load (load average ~6), decoding excluded: new path (Persian, 10 workers) 30–105 s; one offline pass over the whole file 28.7 s; previous path (live session, one worker) 536 s.
+
+Accuracy, comparing words after removing punctuation and half-spaces (no human reference): the previous path and the new path agree on 86.5% of words, the previous path and the unsplit offline pass on 91.3%. The new path wrote 5,618 words against 5,656 (0.7% fewer). About 30 words were missing within 2 s of the 177 cuts, and several runs of 3+ words vanished right at a cut (e.g. 850 s, 1384 s): the quietest point in a noisy recording is not always a pause. Technical English terms are misrecognized on every path (an engine limit, not a splitting effect).
+
+## 2026-12-13: piece boundaries (follow-up on the Persian interview)
+
+Pieces now overlap: each gets 2 s of extra audio per side and keeps only words that start in its own range (`Piece::own`). Cuts stay at the quietest moment, now between 8 and 20 s. Measured against the previous path (live session) on the 44-minute interview, after removing punctuation and half-spaces:
+
+| Variant | Words | Same words as previous path | Time (10 workers, machine under load) |
+|---|---|---|---|
+| No overlap (first version) | 5,618 | 4,878 (86.5%) | 30 s |
+| Cut at VAD silences, no overlap | 5,628 | 4,854 | 116 s (VAD over the whole file at once) |
+| Cut at VAD silences + overlap | 5,625 | 4,917 | 20 s |
+| Quietest moment + overlap (kept) | 5,612 | 4,929 (87.5%) | 16 s |
+| Beam 4 + VAD + overlap | 5,500 | 4,773 | 20 s |
+| One offline pass over the whole file | 5,594 | 5,136 (91.3%) | 29 s |
+
+VAD cuts gave no measurable gain and cost 3.5 s of CPU, so they were dropped. Beam 4 lost more words (27 runs of 3+ words against 14). Most remaining differences also appear with one unsplit offline pass, so they come from the offline decoder, not from cutting; without a human reference it is not known which path is more correct. Passed: asr-native tests (7, 6 ignored), desktop crate tests (22).
+

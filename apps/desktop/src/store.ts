@@ -23,15 +23,21 @@ type AsrMessage =
   | { type: 'event'; payload: AsrEvent }
   | { type: 'status'; payload: AsrStatus }
   | { type: 'audio'; payload: { seconds: number; truncated: boolean; peaks: number[]; growing: boolean } }
+  | { type: 'stats'; payload: RunStats }
+
+/** How the last file transcription ran. `seconds` includes model loading and decoding. */
+export type RunStats = { workers: number; seconds: number; audioSeconds: number; audioComplete: boolean; offline: boolean }
 
 function handleAsrMessage(message: AsrMessage) {
   if (message.type === 'start') {
     clearTranscript()
     sessionId.value = crypto.randomUUID()
+    lastRun.value = null
     source.value = message.payload.kind
     fileName.value = message.payload.name ?? ''
   } else if (message.type === 'event') handleEvent(message.payload)
   else if (message.type === 'status') status.value = message.payload
+  else if (message.type === 'stats') lastRun.value = message.payload
   else if (message.type === 'audio') {
     if (message.payload.seconds > 0) Object.assign(audio, message.payload)
     else resetAudio()
@@ -122,6 +128,9 @@ export const view = ref<View>('home')
 export const isDesktop = isTauri()
 
 export const language = ref('auto')
+/** Workers for file transcription; 0 lets the app use one per processor core. */
+export const workers = ref(0)
+export const lastRun = ref<RunStats | null>(null)
 export const runtime = ref<RuntimeInfo | null>(null)
 export const ffmpeg = ref<FfmpegStatus | null>(null)
 export const status = ref<AsrStatus>({ state: 'idle' })
@@ -347,6 +356,26 @@ export function handleEvent(event: AsrEvent) {
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
 
+/**
+ * Asks in a native dialog. `window.confirm` answers false at once in the macOS webview,
+ * which silently blocked every file after the first.
+ */
+export async function nativeConfirm(title: string, message: string): Promise<boolean> {
+  try {
+    return await invoke<boolean>('confirm_replace', { title, message })
+  } catch (error) {
+    notice.value = String(error)
+    return false
+  }
+}
+
+function confirmReplace(): Promise<boolean> {
+  const fa = settings.locale === 'fa'
+  return nativeConfirm(fa ? 'فایل جدید' : 'New file', fa
+    ? 'با انتخاب فایل جدید، متن، ویرایش‌ها و صدای جلسهٔ فعلی پاک می‌شوند. پیش از ادامه خروجی بگیرید. اگر انتخاب فایل را لغو کنید، جلسهٔ فعلی باقی می‌ماند. ادامه می‌دهید؟'
+    : 'Selecting a new file will replace the current transcript, edits and session audio. Export anything you need first. Cancelling the file picker keeps the current session. Continue?')
+}
+
 export async function action(command: 'start_recording' | 'start_system' | 'stop_recording' | 'transcribe_file') {
   if (!isDesktop || operation.value) return
   if (!listenersReady) {
@@ -355,9 +384,7 @@ export async function action(command: 'start_recording' | 'start_system' | 'stop
   }
   if (command === 'transcribe_file') {
     if (active.value) return
-    if ((hasTranscript.value || audio.seconds > 0) && !window.confirm(settings.locale === 'fa'
-      ? 'با انتخاب فایل جدید، متن، ویرایش‌ها و صدای جلسهٔ فعلی پاک می‌شوند. پیش از ادامه خروجی بگیرید. اگر انتخاب فایل را لغو کنید، جلسهٔ فعلی باقی می‌ماند. ادامه می‌دهید؟'
-      : 'Selecting a new file will replace the current transcript, edits and session audio. Export anything you need first. Cancelling the file picker keeps the current session. Continue?')) return
+    if ((hasTranscript.value || audio.seconds > 0) && !await confirmReplace()) return
   }
   notice.value = ''
   operation.value = true
@@ -374,7 +401,7 @@ export async function action(command: 'start_recording' | 'start_system' | 'stop
         if (message.type === 'start') { activeChannelSequence = sequence; activated = true }
         if (activated || message.type === 'status') handleAsrMessage(message)
       }
-      await invoke(command, { language: language.value, channel })
+      await invoke(command, { language: language.value, channel, ...(command === 'transcribe_file' ? { workers: workers.value } : {}) })
     }
   } catch (error) {
     status.value = { state: 'error', code: 'error', message: String(error) }

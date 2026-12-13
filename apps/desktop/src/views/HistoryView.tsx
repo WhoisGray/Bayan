@@ -5,7 +5,7 @@ import { analyzeText } from '../../../../packages/transcript-utils/index.ts'
 import { clock } from '../format'
 import { deleteSession, history, historyErrorKey, listHistory, openSession, PAGE, renameSession, type HistoryEntry } from '../history'
 import { formatDate, t, type Key } from '../i18n'
-import { isDesktop, settings, view } from '../store'
+import { isDesktop, nativeConfirm, settings, view } from '../store'
 import { useStoreRevision } from '../react-store'
 
 const sourceName = (entry: HistoryEntry) => t(entry.source === 'system' ? 'history_system' : entry.source === 'live' ? 'history_live' : 'history_file')
@@ -69,7 +69,7 @@ export default function HistoryView() {
               <Button size="sm" onClick={() => setRenaming(undefined)}>{t('cancel')}</Button>
             </form>
             : <div className="actions">
-              <button type="button" className="history-name" title={t('history_open')} onClick={() => void attempt(() => openSession(entry.id, () => window.confirm(t('history_replace'))))}><bdi>{name}</bdi></button>
+              <button type="button" className="history-name" title={t('history_open')} onClick={() => void attempt(() => openSession(entry.id, () => nativeConfirm(t('history_open'), t('history_replace'))))}><bdi>{name}</bdi></button>
               <span className="actions">
                 <Button size="sm" icon={<Pencil />} aria-label={`${t('history_rename')}: ${name}`} onClick={() => setRenaming({ id: entry.id, title: name })}>{t('history_rename')}</Button>
                 <Button size="sm" icon={<Trash2 />} destructive aria-label={`${t('history_delete')}: ${name}`} onClick={() => setDeleting(entry)}>{t('history_delete')}</Button>

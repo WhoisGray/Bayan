@@ -46,6 +46,10 @@ const en = {
   caption_retry: 'Retry translation', code_starting_system: 'Opening system output', code_system_audio: 'Listening to system output',
   live_intro: 'Record speech and follow the transcript as it unfolds.', live_mic: 'Microphone',
   files_title: 'Audio or video file', files_choose: 'Choose a file',
+  workers_label: 'Workers', workers_auto: 'Automatic',
+  run_done: 'Transcribed', run_workers: 'workers', run_audio: 'audio', run_speed: '× real time', unit_seconds: 's', unit_minutes: 'min',
+  workers_note: 'Text appears in order, one finished sentence at a time.',
+  workers_note_auto: 'Choosing Persian or English makes file transcription many times faster than Persian and English.',
   files_wma_error: 'Try converting the WMA file to WAV and selecting it again.',
   lang_label: 'Recognition language', lang_auto: 'Persian and English', lang_fa: 'Persian', lang_en: 'English',
   start_recording: 'Start recording', stop_recording: 'Stop recording', cancel: 'Cancel',
@@ -172,6 +176,10 @@ const fa: Record<Key, string> = {
   caption_retry: 'تلاش دوباره برای ترجمه', code_starting_system: 'در حال اتصال به خروجی صدای سیستم', code_system_audio: 'در حال گوش دادن به خروجی سیستم',
   live_intro: 'گفتار را ضبط کنید و متن را همزمان با صحبت دنبال کنید.', live_mic: 'میکروفون',
   files_title: 'فایل صوتی یا ویدیویی', files_choose: 'انتخاب فایل',
+  workers_label: 'تعداد ورکر', workers_auto: 'خودکار',
+  run_done: 'تبدیل انجام شد', run_workers: 'ورکر', run_audio: 'صدای', run_speed: 'برابر سریع‌تر از زمان واقعی', unit_seconds: 'ثانیه', unit_minutes: 'دقیقه',
+  workers_note: 'متن به ترتیب و جمله‌به‌جمله نمایش داده می‌شود.',
+  workers_note_auto: 'اگر زبان را «فارسی» یا «انگلیسی» انتخاب کنید، تبدیل فایل چندین برابر سریع‌تر از حالت «فارسی و انگلیسی» انجام می‌شود.',
   files_wma_error: 'فایل WMA را به WAV تبدیل کنید و دوباره انتخاب کنید.',
   lang_label: 'زبان تشخیص', lang_auto: 'فارسی و انگلیسی', lang_fa: 'فارسی', lang_en: 'انگلیسی',
   start_recording: 'شروع ضبط', stop_recording: 'توقف ضبط', cancel: 'لغو',
@@ -259,6 +267,11 @@ export const dir = computed(() => (settings.locale === 'fa' ? 'rtl' : 'ltr'))
 
 export function t(key: Key): string {
   return dictionaries[settings.locale][key]
+}
+
+/** One decimal place at most, in the interface's digits. */
+export function formatDecimal(value: number): string {
+  return new Intl.NumberFormat(settings.locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(value)
 }
 
 export function formatNumber(value: number): string {
