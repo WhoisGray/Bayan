@@ -53,3 +53,5 @@ From crate metadata and the publishers' statements, not a legal review. All are 
   - `powerset_int8.onnx`, pyannote segmentation 3.0 converted to INT8, MIT, SHA-256 `175896d26f639933cd86906d2dd3e6796eddb23c1f719925a3949052da76183b`.
   - `resnet34_int8.onnx`, WeSpeaker ResNet34 converted to INT8, SHA-256 `24b58559fefb2af624a5d371c43ebae891a9a8ca363b2f9e7c31fd8e440a36b3`. The release manifest says Apache-2.0, while WeSpeaker says its VoxCeleb models follow that dataset's CC BY 4.0. Bayan treats it as CC BY 4.0 and credits WeSpeaker and VoxCeleb in the READMEs. Bundling it would need this settled first.
 - sherpa-onnx (Apache-2.0) was considered and not used, because it adds the native ONNX Runtime library to every package.
+
+2026-12-13 (Fast mode for files): no dependency or model was added.

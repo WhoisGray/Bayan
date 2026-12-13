@@ -124,3 +124,27 @@ The desktop app now keeps one loaded worker for all sessions (see `docs/ARCHITEC
 | 8 | 0.444 / 0.331 | 29.784 | 12.875 / 8.376 | 0.432 / 0.281 |
 
 What this shows: on this machine, a release-mode load takes about 0.3–0.7 s, which is what the persistent worker saves on each session after the first. Multithreading helped in run 2 (4 threads fastest), but the two runs vary by up to 50%, so treat these as two noisy samples, not a speedup curve. 8 threads oversubscribes the 4 vCPUs. The app uses `min(cores, 4)` threads. Not measured: load time in a debug build or the bundled app, memory held by the resident model, real or Persian speech, and other machines.
+
+## Fast mode for files: measured 2026-12-13
+
+Sequential path (one live session, as in the normal mode) against `asr_native::parallel` with N workers.
+
+- Machine: Apple M5 (Virtual), 4 vCPUs, 8 GiB RAM, macOS 15.7.7. **The machine was busy** (load average 14 to 50, including an unrelated process using about two cores), so the times are rough. Runs were one after another, one sample each.
+- Engine and models: as in the section above, release build, thread pool of 4 in both paths.
+- Audio: 208.0 s of synthetic English (macOS `say`, voice Samantha, 16 kHz mono), 699 words in the source text, read three times over. Not real speech.
+- Command: `cargo run --release --example parallel_bench -- <audio> <language> <reference.txt> [workers...]`. Decoding and model loading are excluded. The English rows are separate processes under `/usr/bin/time -l`, each with its own sequential run.
+- "Edits" is the word edit distance after removing punctuation and case. "Start difference" compares words that are equal in both texts.
+
+| Language setting | N | Sequential | Fast mode | Speedup | Edits against sequential | Edits against source (sequential / fast) | Start difference, median / p95 / max | Peak resident memory |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| English | sequential only | 124.7 s | | | | 18 / | | 213 MB |
+| English | 1 | 125.3 s | 14.5 s | 8.6x | 6 of 698 | 17 / 19 | 10 / 30 / 50 ms | 305 MB |
+| English | 2 | 131.8 s | 17.5 s | 7.5x | 6 of 698 | 17 / 19 | 10 / 40 / 50 ms | 358 MB |
+| English | 4 | 129.0 s | 8.8 s | 14.7x | 8 of 697 | 19 / 19 | 10 / 30 / 50 ms | 418 MB |
+| Persian and English | 1 | 219.9 s | 15.8 s | 13.9x | 9 of 698 | 22 / 19 | 10 / 40 / 70 ms | not measured |
+| Persian and English | 2 | same run | 12.1 s | 18.2x | 9 of 698 | 22 / 19 | 10 / 40 / 70 ms | not measured |
+| Persian and English | 4 | same run | 10.6 s | 20.7x | 9 of 698 | 22 / 19 | 10 / 40 / 70 ms | not measured |
+
+Most of the gain comes from the offline pass, not from parallel work: N = 4 was 1.5 to 1.7 times as fast as N = 1, and N = 2 was slower than N = 1 in the English run, which shows the noise. The resident-memory figure includes the whole recording held by the benchmark and the sequential run before it. The normal mode itself varies by a word or so between runs, because the live session adapts to the clock.
+
+**Decision:** Fast mode ships as experimental and off by default. It passes the 1.5x and small-difference test on synthetic English, but no Persian audio was available for this run, and an earlier version of the splitter differed from the normal mode on about one word in eight of a Persian interview (pull request 1). Not measured: Persian, real speech, files longer than 208 s with this splitter, the desktop app end to end, and other machines.

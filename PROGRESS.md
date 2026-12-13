@@ -225,3 +225,10 @@ Pieces now overlap: each gets 2 s of extra audio per side and keeps only words t
 
 VAD cuts gave no measurable gain and cost 3.5 s of CPU, so they were dropped. Beam 4 lost more words (27 runs of 3+ words against 14). Most remaining differences also appear with one unsplit offline pass, so they come from the offline decoder, not from cutting; without a human reference it is not known which path is more correct. Passed: asr-native tests (7, 6 ignored), desktop crate tests (22).
 
+## 2026-12-13: Fast mode for files (step 7)
+
+Merged pull request 1 onto current `main` and changed it as follows; the sections above describe the pull request as it was, not the current code. Fast mode is now a setting, off by default, with a worker count in Settings instead of the Files view. Pieces are cut in silences (30 s target, 60 s maximum) instead of at the quietest point between 8 and 20 s. "Persian and English" locks one language from the first words. Workers use the already loaded model instead of a second copy. The native question dialog has length limits. Files with separate channels stay on the live streams.
+
+Tested: 111 frontend tests and the production build; desktop crate 63 passed, 3 ignored; asr-native 11 unit tests (silence cuts, no silence, sample-exact tiling, ordering, time shift, cancellation with an endless source, invalid samples), and its model-backed worker, stream and lifecycle tests. The benchmark in `docs/performance-qa.md` ran the real model on synthetic English. The Settings panel and Files view were checked in a browser in Persian (RTL) and English.
+
+Not tested: Persian or real speech with the new splitter, a transcription with Fast mode in the desktop window (including Cancel and the native dialog), long files, and Windows and Linux.
