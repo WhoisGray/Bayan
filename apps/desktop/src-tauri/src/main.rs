@@ -379,7 +379,7 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
 }
 
 /// Recognizes pieces of the file as they are decoded, on `workers` threads; see `asr_native::parallel`.
-fn transcribe_path_parallel(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, workers: usize) -> Result<(), String> {
+fn transcribe_path_parallel(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>, workers: usize) -> Result<(), String> {
     // One queued piece per worker bounds the memory held for read-ahead.
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Piece>(workers);
     let converted = AtomicBool::new(false);
@@ -394,14 +394,14 @@ fn transcribe_path_parallel(app: &AppHandle, channel: &Channel<Value>, path: &Pa
                 keep(samples)?;
                 splitter.push(samples).into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
             })?;
-            splitter.finish().map_or(Ok(()), |piece| sender.send(piece).map_err(closed))
+            splitter.finish().into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
         });
         let recognition: Result<(), String> = (|| {
-            let (asr, vad) = model_paths(app)?;
-            let models = asr_native::load_pinned_models(&asr, &vad)?;
+            // No stream is opened: only the worker's loaded models are used.
+            let models = start_worker(app, shared, language, 0, held)?.models.get().ok_or("Recognition worker unavailable")?;
             file_status(channel, converted.load(Ordering::Relaxed));
             // `transcribe` owns the receiver, so a failure also releases the decoder.
-            asr_native::parallel::transcribe(&models, language, workers, receiver, stop, |event| emit_events(channel, vec![event], None))
+            asr_native::parallel::transcribe(models, language, workers, receiver, stop, |event| emit_events(channel, vec![event], None))
         })();
         let decoded = decoder.join().map_err(|_| "Audio decoder stopped unexpectedly")?;
         recognition?;
@@ -430,19 +430,17 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
             if let Some(path) = path {
                 let channels = source == Source::File { channels: true };
                 let started = std::time::Instant::now();
-                // The streaming path is kept only where it is needed: separate channels, and both languages on one worker,
-                // where it also shows provisional words. See asr_native::parallel for why.
-                let result = if channels || (workers == 1 && language == "auto") {
-                    transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held, channels)
-                } else {
-                    transcribe_path_parallel(&app, &channel, &path, &language, &audio, &stop, workers)
-                };
+                // Separate channels need two live streams, so Fast mode does not apply to them.
+                if channels || workers == 0 {
+                    return transcribe_path(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held, channels);
+                }
+                let result = transcribe_path_parallel(&app, &channel, &path, &language, &audio, &stop, &shared, &mut held, workers);
                 if result.is_ok() {
                     // Wall time from the file choice to the last word, model loading and decoding included.
                     let (audio_seconds, truncated) = audio.lock().map(|a| (a.seconds(), a.truncated())).unwrap_or((0.0, true));
                     let _ = channel.send(json!({"type":"stats", "payload":{
                         "workers":workers, "seconds":started.elapsed().as_secs_f64(),
-                        "audioSeconds":audio_seconds, "audioComplete":!truncated, "offline":language != "auto"}}));
+                        "audioSeconds":audio_seconds, "audioComplete":!truncated}}));
                 }
                 return result;
             }
@@ -493,12 +491,12 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
 #[tauri::command]
 fn start_recording(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone, 1); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone, 0); Ok(())
 }
 #[tauri::command]
 fn start_meeting(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Meeting, 1); Ok(())
+    let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Meeting, 0); Ok(())
 }
 #[tauri::command]
 async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
@@ -524,15 +522,14 @@ async fn start_system(window: tauri::WebviewWindow, app: AppHandle, state: State
         cancel.store(true, Ordering::Relaxed);
         if let Ok(mut bridge) = app_for_cleanup.state::<Controller>().captions.lock() { bridge.widget = None; }
     });
-    launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::System, 1);
+    launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::System, 0);
     Ok(())
 }
 #[tauri::command]
 fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channels: bool, workers: usize, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
-    // 0 means one per logical core. More than that only adds memory use and contention.
-    let cores = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    let workers = if workers == 0 { cores } else { workers.min(cores) };
+    // 0 turns Fast mode off. More than one per logical core only adds memory use and contention.
+    let workers = workers.min(thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
     let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File { channels }, workers); Ok(())
 }
 /// Native yes/no question (new file, restart for an update). The webview's `window.confirm`
@@ -540,6 +537,7 @@ fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_
 #[tauri::command]
 fn confirm_replace(window: tauri::WebviewWindow, title: String, message: String) -> Result<bool, String> {
     authorize_command(window.label(), CommandWindow::Main)?;
+    if title.len() > 200 || message.len() > 2000 { return Err("The question is too long".into()); }
     let answer = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning)
         .set_title(&title).set_description(&message)
         .set_buttons(rfd::MessageButtons::OkCancel).show();
@@ -615,7 +613,7 @@ mod authorization_tests {
                 if matches!(command, Command::Cancel) { let _ = response_tx.send(Response::Cancelled); }
             }
         });
-        Worker { commands, responses, thread }
+        Worker { commands, responses, thread, models: Default::default() }
     }
 
     #[test]

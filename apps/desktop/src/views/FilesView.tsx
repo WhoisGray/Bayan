@@ -2,7 +2,7 @@ import { Select } from '../components/Select'
 import { Button } from 'glisse'
 import { FileAudio2, FileUp } from 'lucide-react'
 import { t, statusMessage, stateLabel, formatNumber, formatDecimal } from '../i18n'
-import { action, active, channelSpeakers, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status, runtime, workers, lastRun, type RunStats } from '../store'
+import { action, active, channelSpeakers, source, fileName, currentLanguage, audio, hasTranscript, notice, isDesktop, language, status, settings, lastRun, type RunStats } from '../store'
 import { useStoreRevision } from '../react-store'
 import TranscriptPanel from '../components/TranscriptPanel'
 
@@ -26,7 +26,6 @@ export default function FilesView() {
   const s = status.value
   const message = statusMessage(s)
   const showTranscript = hasTranscript.value || audio.seconds > 0 || !!notice.value
-  const workerItems = [{ value: '0', label: t('workers_auto') }, ...Array.from({ length: runtime.value?.logicalCores ?? 1 }, (_, index) => ({ value: String(index + 1), label: formatNumber(index + 1) }))]
   return <div className="view">
     <header className="desk-head">
       <h1 id="file-title">{t('nav_files')}</h1>
@@ -39,9 +38,8 @@ export default function FilesView() {
           <FileAudio2 size={36} strokeWidth={1.5} aria-hidden="true" />
           <h2>{t('files_title')}</h2>
           <p>{t('home_privacy_value')}</p>
-          <p className="hint">{t(language.value === 'auto' ? 'workers_note_auto' : 'workers_note')}</p>
+          {settings.fastFiles && <p className="hint">{t(language.value === 'auto' ? 'fast_on_auto' : 'fast_on')}</p>}
           <div className="controls center"><div className="field"><label htmlFor="file-language">{t('lang_label')}</label><Select id="file-language" value={language.value} disabled={active.value} items={[{ value: 'auto', label: t('lang_auto') }, { value: 'fa', label: t('lang_fa') }, { value: 'en', label: t('lang_en') }]} onValueChange={value => { language.value = value }} /></div>
-            <div className="field"><label htmlFor="file-workers">{t('workers_label')}</label><Select id="file-workers" value={String(workers.value)} disabled={active.value} items={workerItems} onValueChange={value => { workers.value = Number(value) }} /></div>
             <Button variant="filled" disabled={active.value || !isDesktop} icon={<FileUp />} onClick={() => void action('transcribe_file')}>{t('files_choose')}</Button></div>
           <label className="toggle"><input type="checkbox" checked={channelSpeakers.value} disabled={active.value} onChange={event => { channelSpeakers.value = event.target.checked }} /> {t('files_channels')}</label>
           <p className="hint">{t('files_channels_note')}</p>

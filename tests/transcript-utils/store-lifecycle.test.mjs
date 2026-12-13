@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 test('pending native registrations are released on stop and restart registers once', async () => {
   const previous = { localStorage: globalThis.localStorage, document: globalThis.document, window: globalThis.window }
-  globalThis.localStorage = { getItem: () => null, setItem: () => {} }
+  globalThis.localStorage = { getItem: key => key === 'sttban.settings.v1' ? '{"fastFiles":"yes","fastWorkers":0}' : null, setItem: () => {} }
   globalThis.document = { documentElement: { style: { setProperty() {} } } }
   let confirmReplacement = false
   // A window.confirm here would be ignored: the store must ask through the native dialog command.
@@ -15,9 +15,11 @@ test('pending native registrations are released on stop and restart registers on
   let failName
   const channels = []
   const commands = []
+  const fileWorkers = []
   globalThis.__sttbanEventMock = {
     invoke: async (name, args) => {
       commands.push(name)
+      if (name === 'transcribe_file') fileWorkers.push(args.workers)
       if (name === 'confirm_replace') return confirmReplacement
       if (name === 'caption_register') {
         calls++
@@ -76,6 +78,13 @@ test('pending native registrations are released on stop and restart registers on
     confirmReplacement = true
     await store.action('transcribe_file')
     const pickerChannel = channels.at(-1)
+    assert.deepEqual([store.settings.fastFiles, store.settings.fastWorkers], [false, 4], 'damaged settings fall back to defaults')
+    assert.deepEqual(fileWorkers, [0], 'Fast mode is off by default')
+    store.settings.fastFiles = true
+    store.settings.fastWorkers = 2
+    await store.action('transcribe_file')
+    assert.deepEqual(fileWorkers, [0, 2])
+    channels.at(-1).onmessage({ type: 'status', payload: { state: 'idle', code: 'cancelled' } })
     pickerChannel.onmessage({ type: 'status', payload: { state: 'error', code: 'picker-error' } })
     assert.equal(store.status.value.code, 'picker-error')
     pickerChannel.onmessage({ type: 'status', payload: { state: 'loading', code: 'choose_file' } })

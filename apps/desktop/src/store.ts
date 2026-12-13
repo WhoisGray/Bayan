@@ -30,8 +30,8 @@ type AsrMessage =
   | { type: 'audio'; payload: { seconds: number; truncated: boolean; peaks: number[]; growing: boolean } }
   | { type: 'stats'; payload: RunStats }
 
-/** How the last file transcription ran. `seconds` includes model loading and decoding. */
-export type RunStats = { workers: number; seconds: number; audioSeconds: number; audioComplete: boolean; offline: boolean }
+/** A Fast mode run. `seconds` includes model loading and decoding. */
+export type RunStats = { workers: number; seconds: number; audioSeconds: number; audioComplete: boolean }
 
 function handleAsrMessage(message: AsrMessage) {
   if (message.type === 'start') {
@@ -66,13 +66,15 @@ export const persianFonts: { id: PersianFontId; label: { fa: string; en: string 
   { id: 'naskh', label: { fa: 'نسخ (Noto Naskh Arabic)', en: 'Noto Naskh Arabic' }, family: 'Noto Naskh Arabic' },
 ]
 
-type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits'] }
+type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits']; fastFiles: boolean; fastWorkers: number }
+/** Fast mode always has a worker count; the native side also limits it to the processor cores. */
+const MAX_FAST_WORKERS = 64
 const STORAGE_KEY = 'sttban.settings.v1'
 
 function loadSettings(): Settings {
   const defaults: Settings = {
     locale: typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fa') ? 'fa' : 'en',
-    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve',
+    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve', fastFiles: false, fastWorkers: 4,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
@@ -86,6 +88,8 @@ function loadSettings(): Settings {
       dictionaryEnabled: typeof saved.dictionaryEnabled === 'boolean' ? saved.dictionaryEnabled : defaults.dictionaryEnabled,
       writingMode: ['general', 'chat', 'formal', 'developer'].includes(saved.writingMode) ? saved.writingMode : defaults.writingMode,
       digits: ['preserve', 'persian', 'english'].includes(saved.digits) ? saved.digits : defaults.digits,
+      fastFiles: saved.fastFiles === true,
+      fastWorkers: Number.isInteger(saved.fastWorkers) && saved.fastWorkers >= 1 && saved.fastWorkers <= MAX_FAST_WORKERS ? saved.fastWorkers : defaults.fastWorkers,
     }
   } catch { return defaults }
 }
@@ -136,8 +140,7 @@ export const isDesktop = isTauri()
 export const language = ref('auto')
 /** Transcribe each channel of a stereo file as one person. */
 export const channelSpeakers = ref(false)
-/** Workers for file transcription; 0 lets the app use one per processor core. */
-export const workers = ref(0)
+/** How the last Fast mode file ran, until another session starts. */
 export const lastRun = ref<RunStats | null>(null)
 export const runtime = ref<RuntimeInfo | null>(null)
 export const ffmpeg = ref<FfmpegStatus | null>(null)
@@ -470,7 +473,7 @@ export async function action(command: 'start_recording' | 'start_system' | 'star
         if (message.type === 'start') { activeChannelSequence = sequence; activated = true }
         if (activated || message.type === 'status') handleAsrMessage(message)
       }
-      await invoke(command, { language: language.value, channel, ...(command === 'transcribe_file' ? { channels: channelSpeakers.value, workers: workers.value } : {}) })
+      await invoke(command, { language: language.value, channel, ...(command === 'transcribe_file' ? { channels: channelSpeakers.value, workers: settings.fastFiles ? settings.fastWorkers : 0 } : {}) })
     }
   } catch (error) {
     status.value = { state: 'error', code: 'error', message: String(error) }
