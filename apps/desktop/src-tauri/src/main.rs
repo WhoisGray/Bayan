@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 mod ai;
 mod captions;
+mod dictation;
 mod export_file;
 mod history;
 mod live_pcm;
@@ -17,10 +18,10 @@ use captions::translate_caption;
 use session_audio::SessionAudio;
 
 #[derive(Clone, Copy)]
-enum CommandWindow { Main, Captions }
+enum CommandWindow { Main, Captions, Dictation }
 
 fn authorize_command(label: &str, allowed: CommandWindow) -> Result<(), String> {
-    let expected = match allowed { CommandWindow::Main => "main", CommandWindow::Captions => "captions" };
+    let expected = match allowed { CommandWindow::Main => "main", CommandWindow::Captions => "captions", CommandWindow::Dictation => "dictation" };
     if label == expected { Ok(()) } else { Err("Command not authorized for this window".into()) }
 }
 
@@ -435,12 +436,13 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
-    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default())
+    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default()).manage(dictation::Dictation::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() { app.state::<ai::AiState>().open(dir.join("ai.json")); }
             if let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_data_dir()) {
                 app.state::<history::HistoryState>().open(config.join("history.json"), data.join("history"));
             }
+            if let Ok(dir) = app.path().app_config_dir() { app.state::<dictation::Dictation>().open(dir.join("dictation.json")); }
             let handle = app.handle().clone();
             let shared = app.state::<Controller>().worker.clone();
             // Preload under the lock so an early session waits instead of loading a second copy.
@@ -450,15 +452,32 @@ fn main() {
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(dictation::on_shortcut).build())
         .on_window_event(|window, event| {
+            if let ("main", tauri::WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
+                let state = window.state::<dictation::Dictation>();
+                if state.keeps_running() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    // As when closing quits: no other recording goes on behind a hidden window.
+                    if !state.is_active() {
+                        if let Some(stop) = window.state::<Controller>().active.lock().ok().and_then(|active| active.clone()) { stop.store(true, Ordering::Relaxed); }
+                    }
+                }
+            }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
         .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, stop_recording, transcribe_file,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
-            history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete])
-        .run(tauri::generate_context!()).expect("failed to start Bayan");
+            history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
+            dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch])
+        .build(tauri::generate_context!()).expect("failed to start Bayan")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) { dictation::show_main(_app); }
+        });
 }
 
 #[cfg(test)]
@@ -574,9 +593,10 @@ mod authorization_tests {
 
     #[test]
     fn command_window_matrix_denies_other_labels() {
-        for label in ["main", "captions", "other", "", "Main"] {
+        for label in ["main", "captions", "dictation", "other", "", "Main"] {
             assert_eq!(authorize_command(label, CommandWindow::Main).is_ok(), label == "main");
             assert_eq!(authorize_command(label, CommandWindow::Captions).is_ok(), label == "captions");
+            assert_eq!(authorize_command(label, CommandWindow::Dictation).is_ok(), label == "dictation");
         }
     }
 }
