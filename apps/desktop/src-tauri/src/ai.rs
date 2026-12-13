@@ -9,7 +9,7 @@ use std::{collections::BTreeMap, io::Read, path::PathBuf, sync::{Arc, Mutex, Mut
 use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 use tokio::sync::Notify;
 
-mod client;
+pub(crate) mod client;
 mod summary;
 
 /// Stable codes the interface localizes. They carry no server text, URL or key.

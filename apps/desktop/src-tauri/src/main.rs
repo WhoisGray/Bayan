@@ -14,6 +14,7 @@ mod live_pcm;
 mod meeting;
 mod system_audio;
 mod session_audio;
+mod speakers;
 use captions::translate_caption;
 use session_audio::SessionAudio;
 
@@ -485,7 +486,7 @@ fn stop_recording(window: tauri::WebviewWindow, state: State<'_, Controller>) ->
     if let Some(stop) = active.as_ref() { stop.store(true, Ordering::Relaxed); Ok(()) } else { Err("No active transcription".into()) }
 }
 fn main() {
-    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default())
+    tauri::Builder::default().manage(Controller::default()).manage(ai::AiState::default()).manage(history::HistoryState::default()).manage(speakers::SpeakersState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() { app.state::<ai::AiState>().open(dir.join("ai.json")); }
             if let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_data_dir()) {
@@ -507,7 +508,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
-            history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete])
+            history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
+            speakers::speakers_model, speakers::speakers_download, speakers::speakers_detect])
         .run(tauri::generate_context!()).expect("failed to start Bayan");
 }
 

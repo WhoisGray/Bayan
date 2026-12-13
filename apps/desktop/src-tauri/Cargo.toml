@@ -16,6 +16,7 @@ serde_json = "1"
 asr-native = { path = "../../../crates/asr-native" }
 audio-processing = { path = "../../../crates/audio-processing" }
 sttban-file-audio = { path = "../../../crates/file-audio" }
+diarization = { path = "../../../crates/diarization" }
 sttban-history-storage = { path = "../../../crates/history-storage" }
 rfd = "0.15"
 tempfile = "3"

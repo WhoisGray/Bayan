@@ -18,7 +18,7 @@ before(async () => {
     // Serialized like the real bridge, so a call keeps what was sent at that moment.
     async invoke(command, args) {
       if (command === 'transcribe_file') { let index = 0; asr = message => callbacks.get(args.channel.id)({ index: index++, message }); return }
-      if (!command.startsWith('history_')) return command === 'ffmpeg_status' ? { available: false, version: null } : {}
+      if (!/^(history|speakers)_/.test(command)) return command === 'ffmpeg_status' ? { available: false, version: null } : {}
       calls.push([command, JSON.parse(JSON.stringify(args ?? {}))])
       return reply(command, args)
     },
@@ -211,6 +211,50 @@ test('turns found in the audio split segments in one undoable step', async () =>
   store.undoDisplayEdit()
   assert.deepEqual([store.exportSelected('txt', 'edited').trim(), Object.keys(store.speakers.value)], ['one TWO three', []])
   store.settings.locale = 'en'
+})
+
+test('the speaker model is downloaded only after the user agrees, and late results are dropped', async () => {
+  history.history.enabled = false
+  const { detection, detectSpeakers, downloadModel, detectionErrorKey } = await server.ssrLoadModule('/src/speaker-detection.ts')
+  const { default: DetectSpeakers } = await server.ssrLoadModule('/src/components/DetectSpeakers.tsx')
+  const names = () => calls.map(([command]) => command)
+  const shown = () => renderToStaticMarkup(createElement(DetectSpeakers))
+  let ready = false, result = [{ startMs: 0, endMs: 1000, speaker: 0 }, { startMs: 1000, endMs: 3000, speaker: 1 }]
+  reply = command => {
+    if (command === 'speakers_model') return { ready, host: 'github.com', bytes: 8414314 }
+    if (command === 'speakers_download') { ready = true; return null }
+    return result
+  }
+  await transcribe('a.mp3', ['one', 'two', 'three'])
+  assert.equal(shown(), '', 'nothing to offer without audio')
+  store.audio.seconds = 3
+  assert.ok(shown().includes('Detect speakers'))
+  await downloadModel()
+  assert.deepEqual(names(), [], 'no download without the question')
+  await detectSpeakers()
+  assert.deepEqual([names(), detection.asking.host, detection.state], [['speakers_model'], 'github.com', ''])
+  detection.asking = null
+  await downloadModel()
+  assert.deepEqual(names(), ['speakers_model'], 'declined')
+  await detectSpeakers()
+  await downloadModel()
+  assert.deepEqual(names(), ['speakers_model', 'speakers_model', 'speakers_download', 'speakers_model', 'speakers_detect'])
+  assert.deepEqual(text(), ['Speaker 1: one', 'Speaker 2: two three'])
+  result = []
+  await detectSpeakers()
+  assert.deepEqual([detection.message, text().length], ['detect_none', 2])
+  reply = () => Promise.reject('offline')
+  await detectSpeakers()
+  assert.deepEqual([detection.message, detection.state], ['detect_error_offline', ''])
+  reply = command => { if (command === 'speakers_model') return { ready, host: '', bytes: 0 }; store.clearTranscript(); return [{ startMs: 0, endMs: 9000, speaker: 0 }] }
+  await detectSpeakers()
+  assert.deepEqual(store.speakers.value, {})
+  for (const code of ['busy', 'no_audio', 'models_missing', 'timed_out', 'download_failed', 'wrong_file', 'storage_failed']) {
+    assert.equal(detectionErrorKey(code), `detect_error_${code}`)
+    for (const locale of ['en', 'fa']) { store.settings.locale = locale; assert.ok(i18n.t(`detect_error_${code}`)) }
+  }
+  store.settings.locale = 'en'
+  assert.equal(detectionErrorKey({}), 'detect_error_detection_failed')
 })
 
 test('in a meeting the microphone is me and the system is the others', async () => {

@@ -56,6 +56,12 @@ impl SessionAudio {
         self.truncated
     }
 
+    /// All samples, unless nothing was recorded or the end was not kept.
+    pub fn whole(&self) -> Option<Vec<f32>> {
+        (!self.samples.is_empty() && !self.truncated)
+            .then(|| self.samples.iter().map(|s| *s as f32 / 32_768.).collect())
+    }
+
     /// Four seconds at most per IPC read, including while decoding.
     pub fn pcm(&self, start: usize) -> Vec<u8> {
         let start = start.min(self.samples.len());
@@ -128,7 +134,9 @@ mod tests {
         let level = |i: usize| i16::from_le_bytes(audio.pcm(i)[..2].try_into().unwrap());
         assert_eq!([0, 299, 300, 399, 400, 599, 600, 699, 700].map(level), [16_384, 16_384, 32_767, 32_767, 24_575, 24_575, 0, 0, 8_192]);
         assert_eq!((audio.samples.len(), audio.peak_bins.len(), audio.truncated()), (800, 4, false));
+        assert_eq!(audio.whole().unwrap()[0], 0.5);
         audio.mix(MAX_SAMPLES, &[0.5]);
+        assert!(audio.whole().is_none() && SessionAudio::default().whole().is_none());
         assert_eq!((audio.samples.len(), audio.truncated()), (800, true));
     }
 

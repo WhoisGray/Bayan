@@ -7,6 +7,7 @@ import { useStoreRevision } from '../react-store'
 import SegmentCard from './SegmentCard'
 import ExportControl from './ExportControl'
 import AudioPlayer from './AudioPlayer'
+import DetectSpeakers from './DetectSpeakers'
 import { copyTranscript } from './copy-transcript'
 
 export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
@@ -51,6 +52,7 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
       </div>}
     </div>
     {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}
+    <DetectSpeakers />
     {!hasTranscript.value ? <div className="empty"><div className="empty-icon"><AudioLines size={28} strokeWidth={1.5} /></div><h3>{t('empty_title')}</h3><p>{emptyText}</p></div>
       : <div className="segments" aria-live="polite" style={{ fontSize: settings.fontSize + 'px' }}>
         {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={!!done && !done.has(segment.id)} />)}

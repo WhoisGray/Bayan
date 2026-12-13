@@ -137,6 +137,8 @@ button.chip.speaker:hover { border-color: var(--outline); color: var(--on-surfac
 .chip.speaker { max-inline-size: 100%; }
 .chip.speaker .dot { flex: none; }
 .chip.speaker bdi { overflow: hidden; text-overflow: ellipsis; }
+.detect-speakers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 18px; }
+.detect-speakers .message { flex-basis: 100%; margin: 0; }
 .speaker-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-low); }
 .speaker-menu form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .speaker-menu .field { inline-size: 12rem; }
