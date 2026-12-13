@@ -199,19 +199,22 @@ pub fn transcribe(
 /// Chooses one language from the first words a live session hears. Pieces that were used are put
 /// in `held`; pieces without words are dropped, so a long silent opening is not kept in memory.
 fn detect(models: &Models, both: &[&'static str], pieces: &Receiver<Piece>, held: &mut VecDeque<Piece>, cancelled: &AtomicBool) -> Result<&'static str, String> {
-    let (mut persian, mut latin) = (0, 0);
-    while persian + latin < DETECT_WORDS && held.len() < DETECT_PIECES {
+    let mut committed = (0, 0);
+    let mut heard = committed;
+    while heard.0 + heard.1 < DETECT_WORDS && held.len() < DETECT_PIECES {
         let Ok(piece) = pieces.recv() else { break };
         if !valid_audio(&piece.samples) { return Err("invalid audio samples".into()); }
-        let before = persian + latin;
+        let before = committed;
+        // Provisional words count too, so the costly live session need not reach a sentence end.
         let mut count = |events: Vec<Event>| {
             for event in events {
-                let Event::Commit(words) = event else { continue };
-                for word in words {
-                    match is_persian(&word.text) { Some(true) => persian += 1, Some(false) => latin += 1, None => {} }
+                match event {
+                    Event::Commit(words) => { committed = add(committed, &words); heard = committed; }
+                    Event::Partial { open, tail } => heard = add(add(committed, &open), &tail),
+                    _ => {}
                 }
             }
-            persian + latin
+            heard.0 + heard.1 >= DETECT_WORDS
         };
         let origin = Instant::now();
         let options = Options { beam: 1, clock: Some(Box::new(move || origin.elapsed().as_secs_f64())), ..Default::default() };
@@ -219,13 +222,22 @@ fn detect(models: &Models, both: &[&'static str], pieces: &Receiver<Piece>, held
         let mut enough = false;
         for block in piece.samples.chunks(PUSH) {
             if cancelled.load(Ordering::Relaxed) { return Err("Transcription cancelled".into()); }
-            enough = count(session.push(block)) >= DETECT_WORDS;
+            enough = count(session.push(block));
             if enough { break; }
         }
         if !enough { count(session.finish()); }
-        if persian + latin > before { held.push_back(piece); }
+        if heard != before { held.push_back(piece); }
     }
-    Ok(if persian > latin { "fa" } else { "en" })
+    Ok(if heard.0 > heard.1 { "fa" } else { "en" })
+}
+
+/// Adds the Persian and other words to the counts.
+fn add(counts: (usize, usize), words: &[Word]) -> (usize, usize) {
+    words.iter().fold(counts, |(persian, other), word| match is_persian(&word.text) {
+        Some(true) => (persian + 1, other),
+        Some(false) => (persian, other + 1),
+        None => (persian, other),
+    })
 }
 
 /// None for text without letters, such as a number.
