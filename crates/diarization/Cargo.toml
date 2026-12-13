@@ -1,0 +1,11 @@
+[package]
+name = "diarization"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+# Pinned exactly: the hand-written kernels only fit the model files pinned in lib.rs.
+# No `download` feature: models are fetched by the application, after the user agrees.
+polyvoice = { version = "=1.0.0", default-features = false, features = ["local-models", "segmentation", "embedder", "clusterer", "resegmentation", "embedder-native", "segmenter-native"] }
+sha2 = "0.10"
