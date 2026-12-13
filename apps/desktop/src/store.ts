@@ -27,6 +27,7 @@ type AsrMessage =
 function handleAsrMessage(message: AsrMessage) {
   if (message.type === 'start') {
     clearTranscript()
+    sessionId.value = crypto.randomUUID()
     source.value = message.payload.kind
     fileName.value = message.payload.name ?? ''
   } else if (message.type === 'event') handleEvent(message.payload)
@@ -38,7 +39,7 @@ function handleAsrMessage(message: AsrMessage) {
 }
 export type RuntimeInfo = { os: string; architecture: string; logicalCores: number; engineReady: boolean }
 export type FfmpegStatus = { available: boolean; version: string | null }
-export type View = 'home' | 'live' | 'files' | 'editor' | 'settings' | 'about'
+export type View = 'home' | 'live' | 'files' | 'editor' | 'history' | 'settings' | 'about'
 
 export type PersianFontId = 'vazirmatn' | 'estedad' | 'sahel' | 'shabnam' | 'samim' | 'parastoo' | 'gandom' | 'naskh'
 /** `family` is the CSS family name declared in fonts.css. */
@@ -131,6 +132,8 @@ export const committed = ref<Segment[]>([])
 export const partial = ref<Word[]>([])
 export const fileName = ref('')
 export const source = ref<'live' | 'system' | 'file' | null>(null)
+/** Identifies the transcript on screen from its start until it is cleared or replaced. */
+export const sessionId = ref('')
 /** Corrections made in the editor, keyed by word id. The original words are never modified. */
 export const edits = ref<Record<string, string>>({})
 // Session-local snapshots contain corrections only, never the underlying ASR words.
@@ -189,13 +192,15 @@ export const transcript = computed<Transcript>(() => {
   return cachedTranscript
 })
 
-function projectionOptions() {
-  const displayEdits: DisplayEdit[] = Object.entries(edits.value).map(([id, text]) => {
+export function displayEdits(): DisplayEdit[] {
+  return Object.entries(edits.value).map(([id, text]) => {
     let sourceIds = [id]
     try { const parsed = JSON.parse(id); if (Array.isArray(parsed) && parsed.every(value => typeof value === 'string')) sourceIds = parsed } catch { /* legacy word id */ }
     return { sourceIds, text }
   })
-  return { normalization: settings.normalizationEnabled, dictionary: settings.dictionaryEnabled, options: { mode: settings.writingMode, digits: settings.digits }, entries: dictionaryEntries.value, edits: displayEdits }
+}
+function projectionOptions() {
+  return { normalization: settings.normalizationEnabled, dictionary: settings.dictionaryEnabled, options: { mode: settings.writingMode, digits: settings.digits }, entries: dictionaryEntries.value, edits: displayEdits() }
 }
 let projectedKey = ''
 let projectedSegments: Segment[] | undefined
@@ -317,6 +322,7 @@ export function isPlayingAt(startMs: number, endMs: number) {
 }
 
 export function clearTranscript() {
+  sessionId.value = ''
   committed.value = []; partial.value = []; edits.value = {}; currentLanguage.value = ''; notice.value = ''
   undoEdits = []; redoEdits = []; updateEditHistoryFlags()
   cachedSegments = undefined; cachedCount = -1; cachedEdits = undefined; cachedTranscript = { segments: [] }
@@ -326,6 +332,13 @@ export function clearTranscript() {
   liveBase = undefined; livePartial = undefined; liveResult = undefined
   resetAudio()
   resetSummary()
+}
+
+/** Shows a saved transcript. Its audio was never stored, so there is no playback. */
+export function restoreTranscript(saved: { id: string; source: 'live' | 'system' | 'file' | null; name: string; language: string; segments: Segment[]; edits: Record<string, string> }) {
+  clearTranscript()
+  sessionId.value = saved.id; source.value = saved.source; fileName.value = saved.name; currentLanguage.value = saved.language
+  committed.value = saved.segments; edits.value = saved.edits
 }
 
 export function handleEvent(event: AsrEvent) {

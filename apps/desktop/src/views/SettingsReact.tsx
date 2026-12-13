@@ -3,6 +3,7 @@ import { dictionaryEntries, dictionaryRecovery, isDesktop, persianFonts, recover
 import { t } from '../i18n'
 import { useStoreRevision } from '../react-store'
 import AiConnection from '../components/AiConnection'
+import HistorySetting from '../components/HistorySetting'
 import SmartTextSettings from '../components/SmartTextSettings'
 import { exportDictionary, importDictionary } from '../../../../packages/transcript-utils/dictionary.ts'
 import { invoke } from '@tauri-apps/api/core'
@@ -53,6 +54,7 @@ export function SettingsReact() {
         </div>
       </div>
     </section>
+    <HistorySetting />
     <AiConnection />
     <SmartTextSettings locale={settings.locale} options={{ mode: settings.writingMode, digits: settings.digits, normalizationEnabled: settings.normalizationEnabled, dictionaryEnabled: settings.dictionaryEnabled }} entries={dictionaryEntries.value}
       onOptionsChange={value => { settings.writingMode = value.mode; settings.digits = value.digits; settings.normalizationEnabled = value.normalizationEnabled; settings.dictionaryEnabled = value.dictionaryEnabled }}

@@ -102,6 +102,26 @@ const en = {
   summary_note: 'Uses the text version selected above. Long transcripts are sent in several requests. Check the result; AI can make mistakes.',
   summary_incomplete: 'This summary may be incomplete.', summary_save: 'Save Markdown', summary_open_settings: 'Open Settings',
 
+  nav_history: 'History', history_title: 'History', history_intro: 'Your saved transcripts, stored on this device only.',
+  history_setting: 'Save history', history_setting_note: 'Saves finished transcripts with their word times, edits and summaries on this device. Audio is not saved, and the saved text is not encrypted. Turning this off keeps what is already saved.',
+  history_off: 'History is off, so new transcripts and edits are not saved.', history_open_settings: 'Open Settings',
+  history_search: 'Search all transcripts', history_empty: 'No saved transcripts', history_empty_on: 'A transcript appears here when its recording or file finishes.', history_none: 'No transcript matches this search.',
+  history_live: 'Microphone recording', history_system: 'System audio', history_file: 'File',
+  history_edited: 'Edited', history_summarized: 'Summary', history_date_unknown: 'Unknown date', history_more: 'Show more',
+  history_open: 'Open', history_rename: 'Rename', history_name: 'New name', history_save_name: 'Save', history_delete: 'Delete',
+  history_delete_title: 'Delete this transcript?', history_delete_note: 'It will be removed from history with its edits and summary. This cannot be undone.',
+  history_replace: 'Opening a saved transcript will replace the current one, which is not saved in history. Export anything you need first. Continue?',
+  history_saved: 'Saved in history. Edits and summaries are saved automatically.', history_paused: 'History is off, so further edits are not saved.', history_retry: 'Try again',
+  history_no_audio: 'Audio is not kept in history, so there is no playback.',
+  history_error_active: 'Finish the current transcription first.', history_error_invalid_input: 'This value is not valid. Check it and try again.',
+  history_error_too_large: 'This transcript is too large to save in history. Export it instead.', history_error_disabled: 'Turn on history in Settings first.',
+  history_error_not_found: 'This transcript is no longer in history.',
+  history_error_unsafe_location: 'The history file or folder has unexpected permissions or contents, so Bayan did not open or change it.',
+  history_error_newer_version: 'This history was saved by a newer version of Bayan. Update Bayan to open it.',
+  history_error_busy: 'Another copy of Bayan is using the history. Close it and try again.',
+  history_error_settings_failed: 'The history setting could not be saved on this device.',
+  history_error_storage_failed: 'History could not be read or saved. Check the free disk space and try again.',
+
   about_title: 'About Bayan', about_body: 'Local speech recognition with TinyASR. Built by whoisgray. Licensed under the GNU GPL.',
   about_os: 'Operating system', about_arch: 'Architecture', about_cores: 'Logical cores', about_ffmpeg: 'FFmpeg', about_fonts: 'Fonts',
   about_fonts_value: 'Vazirmatn, Estedad, Sahel, Shabnam, Samim, Parastoo, Gandom, Noto Naskh Arabic, Inter and JetBrains Mono (SIL Open Font License).',
@@ -208,6 +228,26 @@ const fa: Record<Key, string> = {
   summary_note: 'از نسخهٔ متنی استفاده می‌کند که بالاتر انتخاب شده است. متن بلند در چند درخواست فرستاده می‌شود. نتیجه را بررسی کنید؛ هوش مصنوعی ممکن است اشتباه کند.',
   summary_incomplete: 'این خلاصه ممکن است ناقص باشد.', summary_save: 'ذخیرهٔ Markdown', summary_open_settings: 'باز کردن تنظیمات',
 
+  nav_history: 'تاریخچه', history_title: 'تاریخچه', history_intro: 'متن‌های ذخیره‌شدهٔ شما، فقط روی همین دستگاه.',
+  history_setting: 'ذخیرهٔ تاریخچه', history_setting_note: 'متن‌های کامل‌شده را با زمان واژه‌ها، ویرایش‌ها و خلاصه روی همین دستگاه ذخیره می‌کند. صدا ذخیره نمی‌شود و متن ذخیره‌شده رمزگذاری نیست. با خاموش کردن آن، موارد ذخیره‌شده باقی می‌مانند.',
+  history_off: 'تاریخچه خاموش است؛ متن‌های جدید و ویرایش‌ها ذخیره نمی‌شوند.', history_open_settings: 'باز کردن تنظیمات',
+  history_search: 'جستجو در همهٔ متن‌ها', history_empty: 'متنی ذخیره نشده است', history_empty_on: 'هر متن پس از پایان ضبط یا پردازش فایل اینجا نمایش داده می‌شود.', history_none: 'متنی با این جستجو پیدا نشد.',
+  history_live: 'ضبط میکروفون', history_system: 'صدای سیستم', history_file: 'فایل',
+  history_edited: 'ویرایش‌شده', history_summarized: 'خلاصه دارد', history_date_unknown: 'تاریخ نامشخص', history_more: 'نمایش بیشتر',
+  history_open: 'باز کردن', history_rename: 'تغییر نام', history_name: 'نام جدید', history_save_name: 'ذخیره', history_delete: 'حذف',
+  history_delete_title: 'این متن حذف شود؟', history_delete_note: 'متن با ویرایش‌ها و خلاصه‌اش از تاریخچه حذف می‌شود. این کار قابل بازگشت نیست.',
+  history_replace: 'با باز کردن متن ذخیره‌شده، متن فعلی که در تاریخچه ذخیره نشده است جایگزین می‌شود. پیش از ادامه خروجی بگیرید. ادامه می‌دهید؟',
+  history_saved: 'در تاریخچه ذخیره شده است. ویرایش‌ها و خلاصه خودکار ذخیره می‌شوند.', history_paused: 'تاریخچه خاموش است؛ ویرایش‌های بعدی ذخیره نمی‌شوند.', history_retry: 'تلاش دوباره',
+  history_no_audio: 'صدا در تاریخچه نگه داشته نمی‌شود؛ بنابراین پخش در دسترس نیست.',
+  history_error_active: 'ابتدا تبدیل گفتار فعلی را تمام کنید.', history_error_invalid_input: 'این مقدار درست نیست. آن را بررسی کنید و دوباره تلاش کنید.',
+  history_error_too_large: 'این متن برای ذخیره در تاریخچه خیلی بزرگ است. از آن خروجی بگیرید.', history_error_disabled: 'ابتدا تاریخچه را در تنظیمات روشن کنید.',
+  history_error_not_found: 'این متن دیگر در تاریخچه نیست.',
+  history_error_unsafe_location: 'مجوزها یا محتوای فایل یا پوشهٔ تاریخچه غیرمنتظره است؛ بیان آن را باز نکرد و تغییری در آن نداد.',
+  history_error_newer_version: 'این تاریخچه با نسخهٔ جدیدتری از بیان ذخیره شده است. برای باز کردن آن بیان را به‌روزرسانی کنید.',
+  history_error_busy: 'نسخهٔ دیگری از بیان در حال استفاده از تاریخچه است. آن را ببندید و دوباره تلاش کنید.',
+  history_error_settings_failed: 'تنظیم تاریخچه روی این دستگاه ذخیره نشد.',
+  history_error_storage_failed: 'خواندن یا ذخیرهٔ تاریخچه ممکن نشد. فضای خالی دیسک را بررسی کنید و دوباره تلاش کنید.',
+
   about_title: 'دربارهٔ بیان', about_body: 'تشخیص گفتار محلی با TinyASR. ساخته‌شده توسط whoisgray. تحت مجوز GNU GPL.',
   about_os: 'سیستم‌عامل', about_arch: 'معماری', about_cores: 'هسته‌های منطقی', about_ffmpeg: 'FFmpeg', about_fonts: 'فونت‌ها',
   about_fonts_value: 'وزیرمتن، استعداد، ساحل، شبنم، صمیم، پرستو، گندم، Noto Naskh Arabic، Inter و JetBrains Mono (مجوز SIL Open Font).',
@@ -223,6 +263,10 @@ export function t(key: Key): string {
 
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(settings.locale === 'fa' ? 'fa-IR' : 'en-US').format(value)
+}
+
+export function formatDate(ms: number): string {
+  return new Intl.DateTimeFormat(settings.locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(ms)
 }
 
 import type { AsrStatus } from './store'

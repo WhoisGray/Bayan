@@ -18,10 +18,17 @@ export function parseSessionSnapshot(json: string): { segments: Segment[]; edits
   if (json.length > MAX_BYTES || new TextEncoder().encode(json).length > MAX_BYTES) throw new Error('Snapshot exceeds 16 MiB')
   const data: unknown = JSON.parse(json)
   if (!record(data) || data.format !== 'bayan-session-snapshot' || data.version !== 1 || data.timing !== 'estimated' || data.timeUnit !== 'milliseconds' || !record(data.committed) || !Array.isArray(data.committed.segments) || !Array.isArray(data.edits)) throw new Error('Invalid snapshot schema')
-  if (data.committed.segments.length > MAX_ITEMS || data.edits.length > MAX_EDITS) throw new Error('Snapshot has too many items')
+  if (data.edits.length > MAX_EDITS) throw new Error('Snapshot has too many items')
+  return parseSessionParts(data.committed.segments, data.edits)
+}
+
+/** Checks raw words and the edits that refer to them, wherever they were stored. */
+export function parseSessionParts(rawSegments: unknown, rawEdits: unknown): { segments: Segment[]; edits: Record<string, string> } {
+  if (!Array.isArray(rawSegments) || !Array.isArray(rawEdits)) throw new Error('Invalid session')
+  if (rawSegments.length > MAX_ITEMS || rawEdits.length > MAX_ITEMS) throw new Error('Session has too many items')
   const ids = new Map<string, number>()
   let count = 0
-  const segments: Segment[] = data.committed.segments.map((s: unknown) => {
+  const segments: Segment[] = rawSegments.map((s: unknown) => {
     if (!record(s) || !text(s.id, MAX_ID) || !Array.isArray(s.words) || !s.words.length || typeof s.startMs !== 'number' || typeof s.endMs !== 'number') throw new Error('Invalid segment')
     const words = s.words.map((w: unknown) => {
       if (++count > MAX_ITEMS || !record(w) || !safeId(w.id) || !text(w.text, MAX_TEXT) || typeof w.startMs !== 'number' || typeof w.endMs !== 'number' || (w.join !== undefined && typeof w.join !== 'boolean')) throw new Error('Invalid word')
@@ -33,7 +40,7 @@ export function parseSessionSnapshot(json: string): { segments: Segment[]; edits
   validateTranscript({ segments })
   const edits: Record<string, string> = Object.create(null)
   const used = new Set<string>()
-  for (const edit of data.edits) {
+  for (const edit of rawEdits) {
     if (!record(edit) || !Array.isArray(edit.sourceIds) || !edit.sourceIds.length || edit.sourceIds.length > MAX_ITEMS || !text(edit.text, MAX_TEXT) || !edit.text.trim()) throw new Error('Invalid edit')
     let previous = -1
     for (const id of edit.sourceIds) {

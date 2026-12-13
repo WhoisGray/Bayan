@@ -9,6 +9,7 @@ import { audio, canRedoEdit, canUndoEdit, clearDisplayEdits, edits, exportSelect
 import { useStoreRevision, useStoreSelector } from '../react-store'
 import { clock } from '../format'
 import ExportControl from '../components/ExportControl'
+import HistoryStatus from '../components/HistoryStatus'
 import SummaryPanel from '../components/SummaryPanel'
 import AudioPlayer from '../components/AudioPlayer'
 import { wordBoundaryKey } from '../playback-position'
@@ -128,6 +129,7 @@ export default function EditorView() {
           <Button disabled={!results.length} onClick={() => navigate(1)}>{t('editor_search_next')}</Button>
           <span id="editor-search-status" role="status" aria-live="polite">{query.trim() && (results.length ? selected ? `${formatNumber(resultIndex + 1)} ${t('editor_search_of')} ${formatNumber(results.length)} ${t('editor_search_results')} · ${clock(selected.startMs)} – ${clock(selected.endMs)}` : `${formatNumber(results.length)} ${t('editor_search_results')}` : t('editor_search_none'))}</span>
         </div>
+        <HistoryStatus />
         {audio.seconds > 0 && <div className="player-bar"><AudioPlayer /></div>}
         <div className="stats"><div><span>{t('stat_segments')}</span><strong>{formatNumber(document.segments.length)}</strong></div><div><span>{t('stat_words')}</span><strong>{formatNumber(wordCount)}</strong></div><div><span>{t('editor_edited')}</span><strong>{formatNumber(editedCount)}</strong></div></div>
         {settings.textVersion === 'normalized' && <p className="hint pad">{t('normalized_note')}</p>}

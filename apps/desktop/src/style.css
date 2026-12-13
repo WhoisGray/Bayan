@@ -417,3 +417,16 @@ button.primary:active:not(:disabled), button.ghost:active:not(:disabled), .glass
 .markdown :is(ul, ol) { margin: 0; padding-inline-start: 1.6em; display: grid; gap: 4px; }
 .markdown pre { margin: 0; padding: 10px 12px; overflow: auto; background: var(--surface-low); border-radius: var(--radius-sm); }
 .markdown code, .markdown pre { font-family: var(--font-mono); font-size: 12px; }
+
+.history-search { padding: 14px var(--panel-inset); }
+.history-search .lg-input { max-width: none; }
+.history-list { margin: 0; padding: 0 var(--panel-inset); list-style: none; }
+.history-item { display: grid; gap: 6px; padding-block: 16px; border-block-start: 1px solid var(--outline-variant); }
+.history-item > .actions { justify-content: space-between; gap: 8px 16px; }
+.history-item .lg-input { flex: 1 1 14rem; max-width: none; }
+.history-name { flex: 1 1 14rem; min-inline-size: 0; padding: 0; border: 0; background: none; color: var(--on-surface); font-size: 15px; font-weight: 650; text-align: start; overflow-wrap: anywhere; }
+.history-name:hover { color: var(--primary); }
+.history-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; color: var(--outline); }
+.history-excerpt { color: var(--on-surface-variant); font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; }
+.history-excerpt[lang='fa'] { font-family: var(--stack-fa); }
+.history-excerpt[lang='en'] { font-family: var(--stack-en); }
