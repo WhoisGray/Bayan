@@ -4,7 +4,7 @@ React migration, 2026-12-04: Both windows now mount React directly. An external 
 
 Status: initial native integration implemented; no production release is verified.
 
-The current direction is a Tauri 2 application with the existing TinyASR Rust engine called directly from a native Rust backend. CPAL capture and Symphonia/Rubato decoding are implemented; playback uses the Web Audio API. An independent SQLite history crate exists but is not connected to the application or UI. Check codec coverage, licensing and system dependencies on every target before packaging.
+The current direction is a Tauri 2 application with the existing TinyASR Rust engine called directly from a native Rust backend. CPAL capture and Symphonia/Rubato decoding are implemented; playback uses the Web Audio API. Finished sessions can be kept in an opt-in SQLite history (see the 2026-12-13 update). Check codec coverage, licensing and system dependencies on every target before packaging.
 
 A direct native integration avoids serializing PCM across a sidecar boundary and avoids Electron's runtime overhead, but a native crash can terminate the application. Recognition must run on dedicated worker threads, never on the UI thread. The command boundary must validate inputs and permissions, keep file access scoped, and prevent untrusted content from calling privileged operations. Cancellation, bounded queues, backpressure and failure recovery must be tested before production use.
 
@@ -33,3 +33,13 @@ Update, 2026-12-12 (AI provider layer): `apps/desktop/src-tauri/src/ai.rs` owns 
 - Failures become stable codes without server text, address or key; `ai.ts` maps them to localized messages.
 - A transcript longer than one part is condensed part by part and the notes are merged in a final streamed request, repeating while the notes are still too long and stopping if they no longer shrink. A stream that ends without a finish marker counts as a failure. Cancel drops the request, which closes the connection.
 - `Markdown.tsx` renders headings, lists, emphasis and code. Links, images and HTML stay plain text, so a reply cannot cause navigation or a request.
+
+Update, 2026-12-13 (history library): `crates/history-storage` owns the database; `apps/desktop/src-tauri/src/history.rs` owns the setting, input limits and the `history_*` commands; `apps/desktop/src/history.ts` decides when to save.
+
+- The database is `history/history.sqlite3` in the app data directory. The webview never supplies a path. The on/off setting is `history.json` in the app config directory; Rust refuses to write new text while it is off. Turning it off deletes nothing, and saved entries can still be opened, renamed and deleted.
+- `open_private` runs before every operation. On macOS and Linux the folder must be a real directory with mode 0700 and the file a regular, singly linked 0600 file, both owned by the user. On every system the file header must carry Bayan's application ID before SQLite opens it, links are refused, and WAL files are refused. Nothing unexpected is repaired, replaced or deleted. A new database is built under a temporary name and hard-linked into place, so it never overwrites a file or appears half built. A rollback journal that passes the same checks is accepted, because SQLite needs it to recover after a crash.
+- `MIGRATIONS` in `lib.rs` is an append-only list with one entry per version, applied in one transaction. Before migrating, the stored schema must equal what those entries produce. `speakers` and `reports` can be added as version 4 with `ON DELETE CASCADE`; foreign keys are already on.
+- Raw words and timings never change after the first save. Edits, the edited text and the summary are updated. No audio and no file path are stored, only the file name as the default title.
+- Search reads every transcript and compares folded text (Arabic and Persian letter forms, digits, half-spaces, diacritics and case). It needs no extra index; an FTS5 table is the next step if it becomes slow.
+- All commands share one function that checks for the main window and then works on a blocking thread under a lock. Limits: 100,000 words, 12 MiB of words, edits or text, 1 MiB summary, 200 characters for a title or search, 100 rows per page.
+- Only a session that began while history was on is saved, when it finishes or stops with an error. Edits are sent 0.3 seconds after the last change, in order, or at once when another session starts.

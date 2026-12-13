@@ -26,3 +26,11 @@ From crate metadata, not a legal review. All are compatible with GPL-3.0-or-late
 - New in the lockfile, all MIT OR Apache-2.0 unless noted: `aes`, `apple-native-keyring-store`, `block-padding`, `cbc`, `cipher`, `cmov`, `cpubits`, `ctutils`, `hkdf`, `hmac`, `inout`, `keyring-core`, `num`, `num-bigint`, `num-iter`, `num-rational`, `secret-service`, `tokio-macros` (MIT), `windows-native-keyring-store`, `zbus-secret-service-keyring-store`.
 - TLS uses `ring` (Apache-2.0 AND ISC), already present. `aws-lc-rs`, the rustls default, is deliberately not enabled because it bundles OpenSSL-licensed code.
 - No model is bundled or downloaded. The user's chosen provider and model have their own terms.
+
+## History library dependencies (2026-12-13)
+
+From crate metadata, not a legal review. All are compatible with GPL-3.0-or-later.
+
+- Direct: `rusqlite` 0.32.1 (MIT) and `libc` 0.2 (MIT OR Apache-2.0, already locked).
+- New in the desktop lockfile: `libsqlite3-sys` 0.30.1 (MIT), `ahash`, `fallible-iterator`, `fallible-streaming-iterator`, `hashbrown` 0.14, `hashlink` and `vcpkg` (all MIT OR Apache-2.0).
+- `libsqlite3-sys` compiles the bundled SQLite 3.46.0, which is in the public domain.

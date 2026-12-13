@@ -1,7 +1,11 @@
-# History integration plan (design only)
+# History integration plan
 
-This document is a proposed integration contract, not an implementation. History
-storage is not registered as a desktop command and is not connected to the UI.
+Implemented on 2026-12-13; see the history update in `ARCHITECTURE.md` for the
+result and `KNOWN_LIMITATIONS.md` for what remains. The text below is the original
+contract. One point differs: a rollback journal that belongs to the user and has
+private permissions is accepted, since refusing it would lock the history after a
+crash. Still unverified: the real captions window (its label was tested on Tauri's
+mock runtime), contention between two running copies, and Windows and Linux.
 
 ## Trust boundaries and execution
 

@@ -32,6 +32,10 @@ To summarize, open the editor, choose a summary type and language, then press **
 
 To translate captions, select Persian or English as the caption language. An online provider then receives the caption text continuously while captions run. Bayan displays the original speech while the translation is being generated.
 
+### History
+
+Turn on **Settings → Save history** to keep finished transcripts with their word times, edits and summaries. It is off by default. Open **History** to search all transcripts, or to open, rename or delete one. Everything stays on your computer, but the saved text is not encrypted and audio is not saved. Turning history off keeps what is already there.
+
 ## Update Bayan
 
 On macOS and Windows, Bayan checks for updates when it opens. You can also check from **About**. When a new version is available, download it, save any transcript you want to keep, then choose **Install and restart**. On Linux, download and install the new DEB from the releases page.
