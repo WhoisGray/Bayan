@@ -11,8 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
-pub use tinyasr::{Event, Word};
-use tinyasr::{Files, Models, Options, Session};
+pub mod parallel;
+
+pub use tinyasr::{Event, Models, Word};
+use tinyasr::{Files, Options, Session};
 
 const MAX_MODEL_BYTES: u64 = 1024 * 1024 * 1024;
 const ASR_SHA256: &str = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411";
@@ -119,12 +121,32 @@ fn valid_audio(samples: &[f32]) -> bool {
     samples.len() <= MAX_AUDIO_SAMPLES && samples.iter().all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
 }
 
-fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands: Receiver<Command>, responses: &SyncSender<Response>) -> Result<(), String> {
+fn load_models(asr_path: &Path, vad_path: &Path, pinned: bool) -> Result<Models, String> {
     let asr = load_file(asr_path, pinned.then_some(ASR_SHA256))?;
     let vad = load_file(vad_path, pinned.then_some(VAD_SHA256))?;
-    let mut model = Models::load(Files { asr: &asr, vad: &vad }).map_err(|e| format!("model load failed: {e}"))?;
-    drop(asr);
-    drop(vad);
+    Models::load(Files { asr: &asr, vad: &vad }).map_err(|e| format!("model load failed: {e}"))
+}
+
+/// Load the pinned models on the calling thread, for [`parallel::transcribe`].
+pub fn load_pinned_models(asr_path: &Path, vad_path: &Path) -> Result<Models, String> {
+    let mut model = load_models(asr_path, vad_path, true)?;
+    // The pool serves one session at a time and the others run on their own thread, so it
+    // only adds speed when a single piece is left (or the recording is just one piece).
+    model.set_threads(thread::available_parallelism().map_or(1, |n| n.get().min(4)));
+    Ok(model)
+}
+
+fn languages(language: &str) -> Result<&'static [&'static str], String> {
+    match language {
+        "auto" => Ok(&["en", "fa"]),
+        "en" => Ok(&["en"]),
+        "fa" => Ok(&["fa"]),
+        _ => Err("unsupported language".into()),
+    }
+}
+
+fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands: Receiver<Command>, responses: &SyncSender<Response>) -> Result<(), String> {
+    let mut model = load_models(asr_path, vad_path, pinned)?;
     // Avoid an unbounded thread request from the host; upstream defaults to one.
     let threads = threads.clamp(1, 64);
     model.set_threads(threads);
@@ -141,9 +163,9 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, commands:
             Command::Stream(stream) if stream < STREAMS => { selected = stream; Response::Selected }
             Command::Stream(_) => Response::Error("unknown stream".into()),
             Command::Start { language, beam } => {
-                let langs: &[&str] = match language.as_str() {
-                    "auto" => &["en", "fa"], "en" => &["en"], "fa" => &["fa"],
-                    _ => { responses.send(Response::Error("unsupported language".into())).map_err(|_| "response receiver closed".to_owned())?; continue; }
+                let langs = match languages(&language) {
+                    Ok(langs) => langs,
+                    Err(error) => { responses.send(Response::Error(error)).map_err(|_| "response receiver closed".to_owned())?; continue; }
                 };
                 if session.is_some() { Response::Error("session already active".into()) }
                 else if !(1..=16).contains(&beam) { Response::Error("beam must be between 1 and 16".into()) }
