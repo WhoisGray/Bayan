@@ -72,7 +72,7 @@ const en = {
   editor_needs_review: 'Edited word: its timing was not re-aligned.', editor_export_error: 'This transcript could not be exported:',
   normalized_note: 'Normalized Persian replaces Arabic ي and ك with Persian ی and ک. Nothing else is changed.',
 
-  glass_appearance: 'Home glass', glass_regular: 'Frosted', glass_clear: 'Clear',
+  glass_appearance: 'Glass appearance', glass_regular: 'Frosted', glass_clear: 'Clear',
   settings_title: 'Settings', settings_intro: 'Changes are saved on this device automatically.',
   settings_ui_language: 'Interface language', settings_ui_language_note: 'Switches the whole interface, including its reading direction.',
   settings_font: 'Persian font', settings_font_note: 'Used automatically for Persian text, in the interface and in transcripts. English text keeps its own font.',
@@ -227,7 +227,7 @@ const fa: Record<Key, string> = {
   editor_needs_review: 'کلمه ویرایش‌شده؛ زمان آن دوباره هم‌تراز نشده است.', editor_export_error: 'گرفتن خروجی از این متن ممکن نشد:',
   normalized_note: 'در فارسی یکدست‌شده «ي» و «ك» عربی به «ی» و «ک» فارسی تبدیل می‌شوند. چیز دیگری تغییر نمی‌کند.',
 
-  glass_appearance: 'شیشهٔ صفحهٔ خانه', glass_regular: 'مات', glass_clear: 'شفاف',
+  glass_appearance: 'ظاهر شیشه‌ای', glass_regular: 'مات', glass_clear: 'شفاف',
   settings_title: 'تنظیمات', settings_intro: 'تغییرات به‌صورت خودکار روی این دستگاه ذخیره می‌شوند.',
   settings_ui_language: 'زبان رابط', settings_ui_language_note: 'کل رابط، از جمله جهت خواندن آن، تغییر می‌کند.',
   settings_font: 'فونت فارسی', settings_font_note: 'به‌صورت خودکار برای متن فارسی در رابط و در متن‌ها استفاده می‌شود. متن انگلیسی فونت خودش را نگه می‌دارد.',

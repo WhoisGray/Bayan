@@ -24,7 +24,7 @@ test('React home and settings render current language, transcript and preference
     html = renderToStaticMarkup(createElement(Settings))
     assert.match(html, /24px/)
     assert.match(html, /Interface language/)
-    assert.match(html, /Home glass/)
+    assert.match(html, /Glass appearance/)
     assert.match(html, /type="range"[^>]*min="14"[^>]*max="32"[^>]*step="1"[^>]*dir="ltr"[^>]*aria-label="Transcript text size"[^>]*value="24"/)
     assert.match(html, />Frosted<.*>Clear</)
     store.settings.locale = 'fa'
@@ -35,7 +35,7 @@ test('React home and settings render current language, transcript and preference
     assert.match(html, /data-variant="clear"/)
     html = renderToStaticMarkup(createElement(Settings))
     assert.match(html, /زبان رابط/)
-    assert.match(html, /شیشهٔ صفحهٔ خانه/)
+    assert.match(html, /ظاهر شیشه‌ای/)
     assert.match(html, /type="range"[^>]*min="14"[^>]*max="32"[^>]*step="1"[^>]*dir="ltr"[^>]*aria-label="اندازه متن"[^>]*value="32"/)
     assert.match(html, />شفاف<.*>مات</)
     assert.match(html, /role="switch"[^>]*dir="ltr"/)

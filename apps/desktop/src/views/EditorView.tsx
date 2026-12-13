@@ -1,7 +1,7 @@
 import { Select } from '../components/Select'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from 'glisse'
-import { Undo2, Redo2, Copy, Check } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Redo2, Undo2 } from 'lucide-react'
 import { analyzeText, type TextVersion } from '../../../../packages/transcript-utils/index.ts'
 import type { DisplaySegment, DisplayUnit } from '../../../../packages/transcript-utils/projection.ts'
 import { t, formatNumber } from '../i18n'
@@ -113,6 +113,7 @@ export default function EditorView() {
     {!hasTranscript.value ? <section className="panel"><div className="empty"><h3>{t('empty_title')}</h3><p>{t('editor_empty')}</p><div className="controls center"><Button variant="filled" onClick={() => { view.value = 'live' }}>{t('nav_live')}</Button><Button onClick={() => { view.value = 'files' }}>{t('nav_files')}</Button></div></div></section>
       : <section className="panel" aria-labelledby="editor-title">
         <div className="panel-head editor-toolbar"><h2 id="editor-title">{t('transcript')}</h2>
+          <span className="hint">{t('stat_segments')}: {formatNumber(document.segments.length)} · {t('stat_words')}: {formatNumber(wordCount)} · {t('editor_edited')}: {formatNumber(editedCount)}</span>
           <div className="actions edit-history"><Button size="sm" icon={<Undo2 />} disabled={!canUndoEdit.value} onClick={() => { undoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'واگرد' : 'Undo'}</Button>
           <Button size="sm" icon={<Redo2 />} disabled={!canRedoEdit.value} onClick={() => { redoDisplayEdit(); settings.textVersion = 'edited' }}>{settings.locale === 'fa' ? 'بازانجام' : 'Redo'}</Button>
           <Button size="sm" disabled={!editedCount} onClick={() => { clearDisplayEdits(); notice.value = '' }}>{t('editor_reset')}</Button></div>
@@ -120,26 +121,24 @@ export default function EditorView() {
           <div className="inline-field"><label htmlFor="editor-version">{t('editor_version')}</label><Select id="editor-version" size="sm" value={settings.textVersion} items={versions.map(v => ({ value: v.id, label: t(v.label) }))} onValueChange={value => { setSelectedIndex(-1); settings.textVersion = value as TextVersion }} /></div>
           <Button size="sm" icon={<Copy />} onClick={() => void copyText()}>{t('copy')}</Button><ExportControl disabled={!!exportError} />
         </div></div>
-        <details className="editor-help"><summary>{settings.locale === 'fa' ? 'راهنمای ویرایش و میانبرها' : 'Editing and keyboard shortcuts'}</summary>
-          <p>{settings.locale === 'fa' ? 'واگرد و بازانجام فقط با دکمه‌ها و برای ویرایش‌های همین نشست در دسترس‌اند؛ میانبرهای صفحه‌کلید در فیلدهای متنی رفتار معمول خود را دارند.' : 'Undo and redo use these buttons for edits in this session only; keyboard shortcuts in text fields keep their usual behavior.'}</p>
-          <span id="editor-search-shortcut" className="hint">{settings.locale === 'fa' ? 'میانبر جستجو: ⌘F در مک یا Ctrl+F در ویندوز و لینوکس (بیرون از فیلدهای متنی). نتیجهٔ بعدی: Enter؛ نتیجهٔ قبلی: Shift+Enter' : 'Focus search: ⌘F on Mac or Ctrl+F on Windows and Linux (outside text fields). Next result: Enter; previous result: Shift+Enter'}</span>
-        </details>
         <div className="editor-search">
-          <label htmlFor="editor-search">{t('editor_search')}</label>
-          <input ref={searchInput} id="editor-search" aria-describedby="editor-search-shortcut editor-search-status" type="search" dir="auto" value={query} onChange={event => { setQuery(event.target.value); setSelectedIndex(-1) }} onKeyDown={event => { if (event.key === 'Enter' && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); navigate(event.shiftKey ? -1 : 1, false) } }} />
-          <Button disabled={!results.length} onClick={() => navigate(-1)}>{t('editor_search_previous')}</Button>
-          <Button disabled={!results.length} onClick={() => navigate(1)}>{t('editor_search_next')}</Button>
+          <input ref={searchInput} id="editor-search" aria-label={t('editor_search')} placeholder={t('editor_search')} aria-describedby="editor-search-shortcut editor-search-status" type="search" dir="auto" value={query} onChange={event => { setQuery(event.target.value); setSelectedIndex(-1) }} onKeyDown={event => { if (event.key === 'Enter' && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); navigate(event.shiftKey ? -1 : 1, false) } }} />
+          <Button icon={<ChevronUp />} aria-label={t('editor_search_previous')} title={t('editor_search_previous')} disabled={!results.length} onClick={() => navigate(-1)} />
+          <Button icon={<ChevronDown />} aria-label={t('editor_search_next')} title={t('editor_search_next')} disabled={!results.length} onClick={() => navigate(1)} />
+          <details className="editor-help"><summary>{settings.locale === 'fa' ? 'راهنمای ویرایش و میانبرها' : 'Editing and keyboard shortcuts'}</summary>
+            <p>{settings.locale === 'fa' ? 'واگرد و بازانجام فقط با دکمه‌ها و برای ویرایش‌های همین نشست در دسترس‌اند؛ میانبرهای صفحه‌کلید در فیلدهای متنی رفتار معمول خود را دارند.' : 'Undo and redo use these buttons for edits in this session only; keyboard shortcuts in text fields keep their usual behavior.'}</p>
+            <span id="editor-search-shortcut" className="hint">{settings.locale === 'fa' ? 'میانبر جستجو: ⌘F در مک یا Ctrl+F در ویندوز و لینوکس (بیرون از فیلدهای متنی). نتیجهٔ بعدی: Enter؛ نتیجهٔ قبلی: Shift+Enter' : 'Focus search: ⌘F on Mac or Ctrl+F on Windows and Linux (outside text fields). Next result: Enter; previous result: Shift+Enter'}</span>
+          </details>
           <span id="editor-search-status" role="status" aria-live="polite">{query.trim() && (results.length ? selected ? `${formatNumber(resultIndex + 1)} ${t('editor_search_of')} ${formatNumber(results.length)} ${t('editor_search_results')} · ${clock(selected.startMs)} – ${clock(selected.endMs)}` : `${formatNumber(results.length)} ${t('editor_search_results')}` : t('editor_search_none'))}</span>
         </div>
+        {notice.value && <p className="notice" role="status">{notice.value}</p>}
         <HistoryStatus />
         {audio.seconds > 0 && <div className="player-bar"><AudioPlayer /></div>}
         <DetectSpeakers />
-        <div className="stats"><div><span>{t('stat_segments')}</span><strong>{formatNumber(document.segments.length)}</strong></div><div><span>{t('stat_words')}</span><strong>{formatNumber(wordCount)}</strong></div><div><span>{t('editor_edited')}</span><strong>{formatNumber(editedCount)}</strong></div></div>
         {settings.textVersion === 'normalized' && <p className="hint pad">{t('normalized_note')}</p>}
         {editedCount > 0 && <p className="hint pad">{settings.locale === 'fa' ? 'ویرایش‌های شما حفظ می‌شوند؛ تغییر تنظیمات متن هوشمند ممکن است متن عادی‌سازی‌شده را تغییر دهد.' : 'Your edits are preserved; changing Smart Text settings may change the normalized text.'}</p>}
         {exportError && <p className="message error" role="alert">{t('editor_export_error')} {exportError}</p>}
         <div className="segments editor" style={{ fontSize: settings.fontSize + 'px' }}>{projection.segments.map((segment, index) => <EditorSegment key={segment.id} segment={segment} index={index} selected={selected?.id === segment.id} register={register} />)}</div>
-        {notice.value && <p className="notice" role="status">{notice.value}</p>}
       </section>}
     {hasTranscript.value && <SummaryPanel disabled={!!exportError} />}
   </div>
