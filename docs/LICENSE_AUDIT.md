@@ -34,3 +34,11 @@ From crate metadata, not a legal review. All are compatible with GPL-3.0-or-late
 - Direct: `rusqlite` 0.32.1 (MIT) and `libc` 0.2 (MIT OR Apache-2.0, already locked).
 - New in the desktop lockfile: `libsqlite3-sys` 0.30.1 (MIT), `ahash`, `fallible-iterator`, `fallible-streaming-iterator`, `hashbrown` 0.14, `hashlink` and `vcpkg` (all MIT OR Apache-2.0).
 - `libsqlite3-sys` compiles the bundled SQLite 3.46.0, which is in the public domain.
+
+## Dictation dependencies (2026-12-13)
+
+From crate metadata, not a legal review. All are compatible with GPL-3.0-or-later. No model was added.
+
+- Direct: `tauri-plugin-global-shortcut` 2.4.1 (Apache-2.0 OR MIT). On Windows and Linux only: `arboard` 3.7.0 (MIT OR Apache-2.0) and `enigo` 0.6.1 (MIT). The `tray-icon` feature of Tauri is now enabled.
+- New in the lockfile, all MIT OR Apache-2.0 unless noted: `byteorder-lite` (Unlicense OR MIT), `clipboard-win` and `error-code` (BSL-1.0), `crunchy`, `fax`, `nom`, `os_pipe`, `tiff`, `tree_magic_mini`, `wayland-protocols-wlr` and `xkbcommon` (MIT), `fixedbitset`, `foldhash` (Zlib), `gethostname` (Apache-2.0), `global-hotkey`, `half`, `hashbrown` 0.15, `image`, `keyboard-types`, `memmap2`, `moxcms` and `pxfm` (BSD-3-Clause OR Apache-2.0), `petgraph`, `quick-error`, `weezl`, `windows` 0.61 and its `windows-*` crates, `wl-clipboard-rs`, `x11rb`, `x11rb-protocol`, `xkeysym`, `zune-core` and `zune-jpeg` (the last three also Zlib).
+- On Linux the tray icon loads the system's AppIndicator library (LGPL) at run time. `xkbcommon` links the system's libxkbcommon (MIT), which GTK already needs.
