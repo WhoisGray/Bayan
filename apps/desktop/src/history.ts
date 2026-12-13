@@ -1,15 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { Segment } from '../../../packages/transcript-utils/index.ts'
 import { parseSessionParts } from '../../../packages/transcript-utils/snapshot-import.ts'
 import { validateTranscript } from '../../../packages/transcript-utils/index.ts'
 import { summary } from './ai'
 import { reactive, subscribe } from './react-store'
-import { active, audio, committed, currentLanguage, displayEdits, edits, exportSelected, fileName, hasTranscript, isDesktop, language, restoreTranscript, sessionId, source, view } from './store'
+import { active, audio, committed, currentLanguage, displayEdits, edits, exportSelected, fileName, hasTranscript, isDesktop, language, restoreTranscript, sessionId, source, speakers, view, type Source } from './store'
 import type { Key } from './i18n'
 
-export type HistorySource = 'live' | 'system' | 'file'
-export type HistoryEntry = { id: string; title: string; source: HistorySource | null; language: string | null; createdAtMs: number | null; durationMs: number | null; edited: boolean; summarized: boolean; excerpt: string }
+export type HistoryEntry = { id: string; title: string; source: Source | null; language: string | null; createdAtMs: number | null; durationMs: number | null; edited: boolean; summarized: boolean; excerpt: string }
 type Summary = { text: string; truncated: boolean }
-type SavedSession = { id: string; title: string; source: HistorySource | null; language: string | null; segments: unknown; edits: unknown; summary: Summary | null }
+type SavedSession = { id: string; title: string; source: Source | null; language: string | null; segments: unknown; edits: unknown; speakers: unknown; summary: Summary | null }
 
 const errors = {
   invalid_input: 'history_error_invalid_input', too_large: 'history_error_too_large', disabled: 'history_error_disabled', not_found: 'history_error_not_found',
@@ -29,9 +29,14 @@ let seen = ''
 /** The session to save when it finishes: only one that began while history was on. */
 let wanted = ''
 let inserting = ''
+// What the last built update contained.
 let savedEdits: object | undefined
+let savedSpeakers: object | undefined
+// The segments in the database. They are sent again only after a split or a change of speaker.
+let savedSegments: object | undefined
+let builtSegments: object | undefined
 let savedSummary = ''
-let pending: { id: string; revision: unknown } | undefined
+let pending: { id: string; revision: { segments: Segment[] | null } & Record<string, unknown> } | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 // One request at a time, so an update can never overtake the insert or a later update.
 let queue: Promise<unknown> = Promise.resolve()
@@ -62,14 +67,15 @@ async function insert(id: string) {
   inserting = id
   try {
     // The same rule as when opening it again, so nothing is saved that could not be read back.
-    validateTranscript({ segments: committed.value })
+    const segments = committed.value
+    validateTranscript({ segments })
     const spoken = [currentLanguage.value, language.value].find(value => value === 'fa' || value === 'en') ?? ''
     const session = {
       id, title: [...fileName.value.replace(/\p{Cc}/gu, ' ')].slice(0, 200).join(''), source: source.value, language: spoken,
-      durationMs: Math.round(Math.max(audio.seconds * 1000, committed.value.at(-1)?.endMs ?? 0)), segments: committed.value,
+      durationMs: Math.round(Math.max(audio.seconds * 1000, segments.reduce((end, segment) => Math.max(end, segment.endMs), 0))), segments, speakers: speakers.value,
     }
     await enqueue(() => invoke('history_save', { session }))
-    if (sessionId.value === id) { savedEdits = undefined; savedSummary = ''; history.error = ''; history.savedId = id }
+    if (sessionId.value === id) { savedEdits = undefined; savedSegments = builtSegments = segments; savedSummary = ''; history.error = ''; history.savedId = id }
   } catch (error) { wanted = ''; report(id, error) } finally { if (inserting === id) inserting = '' }
 }
 
@@ -79,7 +85,12 @@ function send() {
   const next = pending
   pending = undefined
   if (!next) return
-  void enqueue(() => invoke('history_update', next)).then(() => { if (sessionId.value === next.id) history.error = '' }, error => report(next.id, error))
+  const { segments } = next.revision
+  if (segments) savedSegments = segments
+  void enqueue(() => invoke('history_update', next)).then(() => { if (sessionId.value === next.id) history.error = '' }, error => {
+    if (segments && savedSegments === segments) savedSegments = undefined
+    report(next.id, error)
+  })
 }
 /** Writes waiting edits now and waits for every request. */
 async function flush() { send(); await queue }
@@ -94,11 +105,11 @@ subscribe(() => {
     return
   }
   const text = summary.id ? savedSummary : summary.text
-  if (edits.value === savedEdits && text === savedSummary) return
-  savedEdits = edits.value; savedSummary = text
+  if (edits.value === savedEdits && speakers.value === savedSpeakers && committed.value === builtSegments && text === savedSummary) return
+  savedEdits = edits.value; savedSpeakers = speakers.value; builtSegments = committed.value; savedSummary = text
   try {
     // The payload is built now, because a new session may replace the text before it is sent.
-    pending = { id, revision: { edits: displayEdits(), editedText: exportSelected('txt', 'edited').trimEnd(), summary: text ? { text, truncated: summary.truncated } : null } }
+    pending = { id, revision: { edits: displayEdits(), editedText: exportSelected('txt', 'edited').trimEnd(), summary: text ? { text, truncated: summary.truncated } : null, segments: committed.value === savedSegments ? null : committed.value, speakers: speakers.value } }
   } catch (error) { report(id, error); return }
   clearTimeout(timer)
   timer = setTimeout(send, DELAY)
@@ -124,12 +135,12 @@ export async function openSession(id: string, confirmReplace: () => boolean) {
     const kept = history.enabled && history.savedId !== '' && !history.error
     if (hasTranscript.value && !kept && !confirmReplace()) return
     const saved = await invoke<SavedSession>('history_get', { id })
-    const parts = parseSessionParts(saved.segments, saved.edits)
+    const parts = parseSessionParts(saved.segments, saved.edits, saved.speakers)
     if (!parts.segments.length) throw 'storage_failed'
     if (active.value) throw 'active'
     restoreTranscript({ ...parts, id, source: saved.source, name: saved.title, language: saved.language ?? '' })
     if (saved.summary) Object.assign(summary, saved.summary)
-    seen = id; wanted = ''; savedEdits = edits.value; savedSummary = summary.text
+    seen = id; wanted = ''; savedEdits = edits.value; savedSpeakers = speakers.value; savedSegments = builtSegments = committed.value; savedSummary = summary.text
     Object.assign(history, { savedId: id, restored: true, error: '' })
   }
   view.value = 'editor'

@@ -10,6 +10,7 @@ import { useStoreRevision, useStoreSelector } from '../react-store'
 import { clock } from '../format'
 import ExportControl from '../components/ExportControl'
 import HistoryStatus from '../components/HistoryStatus'
+import SpeakerChip from '../components/SpeakerChip'
 import SummaryPanel from '../components/SummaryPanel'
 import AudioPlayer from '../components/AudioPlayer'
 import { wordBoundaryKey } from '../playback-position'
@@ -52,7 +53,7 @@ const EditorSegment = memo(function EditorSegment({ segment, index, selected, re
   }
   const profile = analyzeText(segment.units.map(unit => unit.text).join(' '), settings.locale === 'fa' ? 'rtl' : 'ltr')
   return <article ref={element => { article.current = element; register(segment.id, element) }} tabIndex={-1} className={`seg${current ? ' current' : ''}${selected ? ' search-current' : ''} ${profile.persian ? 'fa' : 'en'}`}>
-    <header className="seg-meta"><span className="seg-index">{index + 1}</span><span className="mono" dir="ltr">{clock(segment.startMs)} – {clock(segment.endMs)}</span></header>
+    <header className="seg-meta"><span className="seg-index">{index + 1}</span><span className="mono" dir="ltr">{clock(segment.startMs)} – {clock(segment.endMs)}</span><SpeakerChip segmentId={segment.id} speakerId={segment.speakerId} /></header>
     <p className="seg-text words" dir={profile.direction} lang={profile.persian ? 'fa' : 'en'}>
       {segment.units.map((unit, i) => <Fragment key={unit.id}>
         {i > 0 && !unit.join && ' '}

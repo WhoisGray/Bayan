@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createTranscriptFollower } from './transcript-follow'
 import { AudioLines, Copy, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
-import { active, audio, clearTranscript, committed, exportSelected, hasTranscript, liveProjection, notice, settings } from '../store'
+import { active, audio, clearTranscript, committed, exportSelected, hasTranscript, liveProjection, notice, partial, settings } from '../store'
 import { useStoreRevision } from '../react-store'
 import SegmentCard from './SegmentCard'
 import ExportControl from './ExportControl'
@@ -13,6 +13,8 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
   useStoreRevision()
   const [showTimes, setShowTimes] = useState(true)
   const projection = liveProjection(settings.textVersion)
+  // With several speakers, provisional segments sit between committed ones.
+  const done = partial.value.length ? new Set(committed.value.map(segment => segment.id)) : undefined
   const panel = useRef<HTMLElement>(null)
   const follower = useRef<ReturnType<typeof createTranscriptFollower> | null>(null)
   useLayoutEffect(() => {
@@ -51,7 +53,7 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
     {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}
     {!hasTranscript.value ? <div className="empty"><div className="empty-icon"><AudioLines size={28} strokeWidth={1.5} /></div><h3>{t('empty_title')}</h3><p>{emptyText}</p></div>
       : <div className="segments" aria-live="polite" style={{ fontSize: settings.fontSize + 'px' }}>
-        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={index >= committed.value.length} />)}
+        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={!!done && !done.has(segment.id)} />)}
       </div>}
     {!!notice.value && <p className="notice" role="status">{notice.value}</p>}
   </section>

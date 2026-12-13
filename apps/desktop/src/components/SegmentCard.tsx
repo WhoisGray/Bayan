@@ -6,6 +6,7 @@ import { useStoreSelector } from '../react-store'
 import { clock } from '../format'
 import { t } from '../i18n'
 import { wordBoundaryKey } from '../playback-position'
+import SpeakerChip from './SpeakerChip'
 
 export interface SegmentCardProps { text?: string; segment?: DisplaySegment; startMs?: number; endMs?: number; partial?: boolean; showTime?: boolean; index?: number; onWordMount?: (word: HTMLSpanElement | null) => void; onPlaybackFollow?: (element: HTMLElement) => void }
 function SegmentCard({ text, segment, startMs, endMs, partial, showTime, index, onPlaybackFollow, onWordMount }: SegmentCardProps) {
@@ -26,10 +27,11 @@ function SegmentCard({ text, segment, startMs, endMs, partial, showTime, index, 
     wasCurrent.current = current
   }, [current])
   return <article ref={element} className={`seg${partial ? ' partial' : ''}${current ? ' current' : ''} ${profile.persian ? 'fa' : 'en'}`}>
-    {showTime && startMs !== undefined && <header className="seg-meta">
-      {!!index && <span className="seg-index">{index}</span>}
+    {startMs !== undefined && (showTime || segment?.speakerId !== undefined) && <header className="seg-meta">
+      {showTime && <>{!!index && <span className="seg-index">{index}</span>}
       {seekable ? <button type="button" className="time-link mono" dir="ltr" title={t('player_play_from')} onClick={() => seek(startMs / 1000, true)}>{clock(startMs)}{endMs !== undefined && ` – ${clock(endMs)}`}</button>
-        : <span className="mono" dir="ltr">{clock(startMs)}{endMs !== undefined && ` – ${clock(endMs)}`}</span>}
+        : <span className="mono" dir="ltr">{clock(startMs)}{endMs !== undefined && ` – ${clock(endMs)}`}</span>}</>}
+      {segment && !partial && <SpeakerChip segmentId={segment.id} speakerId={segment.speakerId} />}
     </header>}
     <p className="seg-text" dir={profile.direction} lang={profile.persian ? 'fa' : 'en'}>
       {segment ? segment.units.map((unit, i) => <Fragment key={unit.id}>
