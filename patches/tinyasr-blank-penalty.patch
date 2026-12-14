@@ -1,20 +1,22 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 42d9083..ee2755e 100644
+index 42d9083..fc135cc 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -58,6 +58,10 @@ pub use file::Transcription;
+@@ -58,6 +58,12 @@ pub use file::Transcription;
  pub use session::Session;
  pub use vad::{Vad, VadState};
  
-+/// Bayan patch: taken off the blank logit in the greedy full-context pass, which could otherwise stay on blank after
++/// Bayan patch: taken off the blank logit in a second greedy full-context decoding. The first could stay on blank after
 +/// a short opener ("Yes, please.") and drop the rest of the sentence. The streaming pass is unchanged.
 +pub const FULL_BLANK_PENALTY: f32 = 1.0;
++/// The second decoding is used only if it has this many more tokens: otherwise the penalty adds words nobody said.
++pub(crate) const STUCK_TOKENS: usize = 4;
 +
  /// Sample rate of all audio in and out (mono f32 in [-1, 1]).
  pub const SAMPLE_RATE: u32 = 16_000;
  
 diff --git a/src/model.rs b/src/model.rs
-index 2b9e8d1..6cce3f7 100644
+index 2b9e8d1..540e9c4 100644
 --- a/src/model.rs
 +++ b/src/model.rs
 @@ -1754,8 +1754,8 @@ impl Model {
@@ -38,25 +40,41 @@ index 2b9e8d1..6cce3f7 100644
                  let (best, &m) = logit.iter().enumerate().fold((0, &f32::MIN), |a, b| if b.1 > a.1 { b } else { a });
                  let id = ids[best];
                  if id == 0 {
-@@ -2010,7 +2011,7 @@ impl Model {
+@@ -1784,6 +1785,13 @@ impl Model {
+         toks
+     }
+ 
++    /// Greedy decoding of a whole segment, with a retry if it got stuck on blank (see `FULL_BLANK_PENALTY`).
++    fn greedy_full(&self, enc: &[f32], t: usize, lang: usize) -> Vec<Token> {
++        let plain = self.greedy(enc, t, lang, &mut Decoding::new(self, lang), 0, 0.0);
++        let retry = self.greedy(enc, t, lang, &mut Decoding::new(self, lang), 0, crate::FULL_BLANK_PENALTY);
++        if retry.len() >= plain.len() + crate::STUCK_TOKENS { retry } else { plain }
++    }
++
+     /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the
+     /// language's tokens; the `beam` best (hypothesis, token) pairs survive, blank keeping the text; at most one token
+     /// per frame; hypotheses with the same tokens are merged (log-add). Continues from `hyps`.
+@@ -2009,8 +2017,7 @@ impl Model {
+                 self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam);
                  return Model::best(&hyps);
              }
-             let mut dec = Decoding::new(self, lang);
+-            let mut dec = Decoding::new(self, lang);
 -            self.greedy(enc, te, lang, &mut dec, 0)
-+            self.greedy(enc, te, lang, &mut dec, 0, crate::FULL_BLANK_PENALTY)
++            self.greedy_full(enc, te, lang)
          };
          if serial_dec { crate::par::serial(search) } else { search() }
      }
-@@ -2033,7 +2034,7 @@ impl Model {
+@@ -2032,8 +2039,7 @@ impl Model {
+         }
          let d = self.stacks.iter().map(|s| s.dim).max().unwrap_or(0);
          let enc = &enc[..te * d];
-         let mut dec = Decoding::new(self, lang);
+-        let mut dec = Decoding::new(self, lang);
 -        let toks = self.greedy(enc, te, lang, &mut dec, 0);
-+        let toks = self.greedy(enc, te, lang, &mut dec, 0, crate::FULL_BLANK_PENALTY);
++        let toks = self.greedy_full(enc, te, lang);
          let p = self.head.as_ref().map(|h| {
              let n = te.min(HEAD_K);
              let mut last = vec![0.0; HEAD_K * d];
-@@ -2221,7 +2222,7 @@ impl<'m> Stream<'m> {
+@@ -2221,7 +2227,7 @@ impl<'m> Stream<'m> {
              self.enc.extend_from_slice(&enc);
          }
          let frame0 = (self.chunks * t / 2) as u32;

@@ -1,6 +1,6 @@
 # Tasks
 
-Lost sentence endings (2026-12-14): REVIEW. The engine patch in `patches/` fixes the final pass that stopped after a short opener; measured on synthetic English only. Still open: compare Persian, real microphone speech and noisy recordings before and after; measure the speed on an idle machine; check the fix in the desktop app; offer the patch upstream. When the engine pin changes, check that the patch still applies and is still needed.
+Lost sentence endings (2026-12-14): REVIEW. The engine patch in `patches/` fixes the final pass that stopped after a short opener; measured on synthetic English and on clean single-speaker Persian. Still open: compare conversations, microphone speech and noisy recordings before and after; measure the speed on an idle machine; check the fix in the desktop app; offer the patch upstream. When the engine pin changes, check that the patch still applies and is still needed.
 
 Glass interface and transcript safety (2026-12-13): REVIEW. Automated tests, a Chromium check with sample data and a native macOS debug-build check pass. Still open: check a release build, History and About natively, the update and history questions, and microphone transcription; check scrolling with a long transcript, the reduced-transparency fallback and text contrast; check Windows and Linux; replace the README screenshots.
 

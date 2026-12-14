@@ -246,3 +246,11 @@ The final pass could drop everything after a short opener although the live text
 Tested on macOS: the new opt-in test passes with the patch and fails with the penalty set to 0 ("Yes, please." only); the patch applies to a clean checkout with LF and with CRLF line endings; 111 frontend tests and the production build; asr-native 11 unit tests plus its model-backed lifecycle and two-channel tests; desktop crate 63 passed, 3 ignored. The accuracy comparison is in `docs/performance-qa.md`.
 
 Not tested: Persian, real or noisy speech, the desktop window, speed, the workflows themselves, and Windows and Linux builds.
+
+## 2026-12-14: engine patch corrected for Persian
+
+The first version of the patch made Persian worse: on 50 real clips the word differences rose from 119 to 127, and from 120 to between 142 and 146 with "Persian and English", through added words. `patches/tinyasr-blank-penalty.patch` now uses the penalized result only if it has at least 4 more tokens than the normal one. Figures are in `docs/performance-qa.md`. **A checkout with the first version applied still compiles:** run `git -C vendor/tinyasr checkout -- src` and apply the patch again.
+
+Tested on macOS: the short-opener test, the model-backed lifecycle and two-channel tests and 11 unit tests of asr-native; 113 frontend tests and the production build; desktop crate 67 passed, 4 ignored.
+
+Not tested: conversations, microphone or noisy speech, other thresholds, the desktop window, speed, the workflows, Windows and Linux.

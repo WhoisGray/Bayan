@@ -179,6 +179,19 @@ Six macOS English voices, clean audio, language fixed to English, beam 1 unless 
 | **Blank penalty 1** | **0.76% / 41 / 0** | **0.56% / 29 / 0** |
 | Blank penalty 2 | 1.60% / 45 / 0 | 2.22% / 26 / 0 |
 
-Penalty 1 improved 84 recordings and made 2 worse. At 2, errors rise again. No variant wrote a word for 20 clips of silence, noise, tones and clicks. The speed comparison was inconclusive: identical runs differed by up to five times on this machine. Persian and real speech were not measured.
+Penalty 1 improved 84 recordings and made 2 worse. At 2, errors rise again. No variant wrote a word for 20 clips of silence, noise, tones and clicks. The speed comparison was inconclusive: identical runs differed by up to five times on this machine.
 
 Fast mode uses the same pass. With `parallel_bench` on 42 of these sentences joined in one 199 s file (voice Daniel, English, one worker, two runs each), edits against the 555-word reference fell from 45 to 3 in Fast mode and from 15 or 16 to 2 in the normal mode.
+
+### Persian, and a retry only when stuck (2026-12-14)
+
+The figures above are for a penalty that always applies. On real Persian speech (the 50 ManaTTS clips described above, with 2.5 s of silence after each) that version added words nobody said, and with "Persian and English" it wrote part of one clip in English. The patch therefore keeps the normal result and takes the one with the penalty only if it has at least 4 more tokens. Word edits against the reference, normal mode / Fast mode, one run each with `parallel_bench`:
+
+| Audio | Language setting | Upstream | Penalty 1 always | Penalty 0.5 always | Penalty 1 only when stuck |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Persian, 520 words | Persian | 119 / 118 | 127 / 125 | 122 / 121 | **119 / 122** |
+| Persian, 520 words | Persian and English | 120 / 118 | 146 / 125 | 125 / 121 | **121 / 122** |
+| English openers, six voices, 648 words | English | 19 / 123 | 4 / 10 | 6 / 28 | **7 / 11** |
+| English openers, six voices, 648 words | Persian and English | 23 / 123 | 9 / 10 | 8 / 28 | **10 / 11** |
+
+The Persian counts include spacing differences, so they are not an accuracy figure. The threshold of 4 was the only one measured. Conversations, microphone speech and noise were not measured, and neither was the cost of decoding twice (the encoder still runs once).
