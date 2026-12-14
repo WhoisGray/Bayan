@@ -254,3 +254,11 @@ The first version of the patch made Persian worse: on 50 real clips the word dif
 Tested on macOS: the short-opener test, the model-backed lifecycle and two-channel tests and 11 unit tests of asr-native; 113 frontend tests and the production build; desktop crate 67 passed, 4 ignored.
 
 Not tested: conversations, microphone or noisy speech, other thresholds, the desktop window, speed, the workflows, Windows and Linux.
+
+## 2026-12-14: dictation capsule polish
+
+Branch `feat/dictation-pill-polish`, CSS only (`apps/desktop/src/style.css`). The capsule text is centered; words wider than the capsule still end at the newest words in both directions. While listening, an inner glow beats twice and rests (1.4 s cycle), off under reduced motion. The glass has a softer highlight and edge, and the bars, words and notice dot fade in.
+
+Tested: 113 frontend tests and the production build. Seen in a browser preview with the app stylesheet and mock markup on a colored backdrop: centered short English and Persian text, long text in both directions, the notice state, and the heartbeat animation attached in the listening state.
+
+Not tested: the real capsule window over the system blur on macOS, Windows and Linux, reduced motion and reduced transparency, and a light desktop. Words are centered in the space beside the bars, not in the whole capsule. The status text changes between states without a fade.
