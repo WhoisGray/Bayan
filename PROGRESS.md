@@ -262,3 +262,11 @@ Branch `feat/dictation-pill-polish`, CSS only (`apps/desktop/src/style.css`). Th
 Tested: 113 frontend tests and the production build. Seen in a browser preview with the app stylesheet and mock markup on a colored backdrop: centered short English and Persian text, long text in both directions, the notice state, and the heartbeat animation attached in the listening state.
 
 Not tested: the real capsule window over the system blur on macOS, Windows and Linux, reduced motion and reduced transparency, and a light desktop. Words are centered in the space beside the bars, not in the whole capsule. The status text changes between states without a fade.
+
+## 2026-12-14: macOS disk image and first-open help
+
+Branch `feat/mac-install`. The Mac download is now a DMG per architecture (`Bayan-macos-arm64.dmg`, `Bayan-macos-x64.dmg`) instead of an unsigned zip: Tauri builds it with a background (`apps/desktop/src-tauri/dmg/`, source HTML beside the PNG) that shows the drag to Applications and, in English and Persian, what to do when macOS blocks the app (Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine /Applications/Bayan.app`). The same help is in both READMEs and the release notes. Tauri now signs the app ad hoc (`signingIdentity: "-"`) so the image holds a sealed app; the workflow no longer signs it itself, and it mounts the image to check the signature, the Applications link and the background. The app is still not signed with a developer certificate or notarized, so the warning still appears. No app code, dependency or permission changed; the updater archives are unchanged.
+
+Tested on macOS 15: 113 frontend tests and the production build. The background and icon positions were seen in Finder (light appearance) in a hand-made disk image with the same layout and a placeholder app.
+
+Not tested here: the real `tauri build --bundles app,dmg` (this machine has no Rust toolchain), so the image Tauri makes, its ad-hoc signature and the new workflow checks first run on GitHub; the Intel image; Finder's dark appearance (the mid-tone background is meant to keep its white labels readable); opening the downloaded image on a Mac that has never run Bayan, including the Gatekeeper steps as written; an update from 0.3.0 installed from the zip.

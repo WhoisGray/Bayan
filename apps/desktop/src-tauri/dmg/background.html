@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Source of background.png (660x420 pt at 2x). Regenerate:
+     chrome --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=660,420 --screenshot=background.png background.html
+     sips -s dpiWidth 144 -s dpiHeight 144 background.png
+     Mid-tone colour on purpose: Finder draws icon labels black in light mode and white in dark mode. -->
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; }
+  body { width: 660px; height: 420px; overflow: hidden; position: relative; color: #fff;
+    font: 13px/1.45 system-ui, "SF Arabic", "Geeza Pro", sans-serif;
+    background: radial-gradient(120% 90% at 50% 0%, #4c9c85, #2c7461); }
+  h1 { position: absolute; top: 22px; left: 0; right: 0; margin: 0; text-align: center; font-size: 19px; font-weight: 600; }
+  h1 span { display: block; font-size: 15px; font-weight: 500; opacity: .92; }
+  svg { position: absolute; left: 270px; top: 150px; }
+  .help { position: absolute; left: 24px; right: 24px; top: 272px; padding: 9px 14px 10px;
+    background: rgba(8, 39, 30, .42); border: 1px solid rgba(178, 245, 221, .35); border-radius: 12px; font-size: 12px; }
+  .help div { display: flex; justify-content: space-between; gap: 16px; }
+  .help b { font-weight: 600; color: #d9fbee; }
+  code { display: block; margin-top: 6px; padding: 5px 9px; border-radius: 7px; background: rgba(0, 0, 0, .38);
+    font: 12px ui-monospace, Menlo, monospace; direction: ltr; text-align: center; color: #d9fbee; }
+</style>
+<h1>Drag Bayan to Applications<span dir="rtl">بیان را به پوشهٔ Applications بکشید</span></h1>
+<svg width="120" height="40" viewBox="0 0 120 40" fill="none" stroke="#d9fbee" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 20h104M92 5l18 15-18 15"/>
+</svg>
+<div class="help">
+  <div>
+    <span><b>macOS blocked Bayan?</b> System Settings → Privacy &amp; Security → <b>Open Anyway</b>,<br>or run this once in Terminal:</span>
+    <span dir="rtl"><b>macOS جلوی بیان را گرفت؟</b> در System Settings ← Privacy &amp; Security روی <b>Open Anyway</b> بزنید،<br>یا این فرمان را یک بار در Terminal اجرا کنید:</span>
+  </div>
+  <code>xattr -dr com.apple.quarantine /Applications/Bayan.app</code>
+</div>
