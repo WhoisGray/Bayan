@@ -1,10 +1,75 @@
+<div align="center">
+
+<img src="apps/desktop/src-tauri/icons/128x128@2x.png" alt="Bayan icon" width="112">
+
 # Bayan
 
-[فارسی](README.fa.md) · [Desktop releases](https://github.com/WhoisGray/Bayan/releases)
+**Private Persian and English speech-to-text that runs on your own computer.**
 
-Bayan turns Persian and English speech into text on your computer. Open a recording, click a word to hear it in context, and export the corrected transcript as subtitles. For meetings, a floating caption window follows speech from your system audio. Speech recognition runs locally with TinyASR.
+Transcribe recordings, fix words by ear, export subtitles and caption live meetings.<br>
+Speech recognition is local: your audio stays on your machine.
 
+[![Latest release](https://img.shields.io/github/v/release/WhoisGray/Bayan?label=release)](https://github.com/WhoisGray/Bayan/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/WhoisGray/Bayan/total)](https://github.com/WhoisGray/Bayan/releases)
+[![Stars](https://img.shields.io/github/stars/WhoisGray/Bayan?style=flat)](https://github.com/WhoisGray/Bayan/stargazers)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+![Platforms: macOS, Windows, Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+
+[**فارسی**](README.fa.md) · [**Download**](#download) · [How it works](#from-recording-to-subtitles) · [Build from source](#build-from-source) · [Contribute](#contribute)
+
+⭐ If Bayan is useful to you, a star helps other Persian speakers find it.
+
+</div>
+
+<!-- A short screen recording (click a word to hear it, live captions) belongs here: docs/screenshots/demo.gif -->
 ![English browser preview of the Bayan desktop workspace](docs/screenshots/bayan-en.png)
+
+## Why Bayan
+
+- 🔒 **Local recognition.** Persian and English speech is recognized on your computer with TinyASR. No account and no upload.
+- 🎧 **Edit by ear.** Click a word to hear it in context, double-click to correct it. The original words and timings are kept.
+- 🎬 **Subtitles and more.** Export SRT or WebVTT, TXT or Markdown, or JSON, CSV and TSV.
+- 💬 **Live meeting captions.** A floating window follows speech from your system audio.
+- 👥 **Who said what.** Name speakers, merge them, and keep the names in your exports.
+- ⌨️ **Dictation in any app.** Press a shortcut and speak into the app you are using.
+- ✨ **Summaries and translation with your own AI.** Use Ollama or LM Studio on your computer, or an online provider you choose.
+- ↔️ **Made for Persian.** Right-to-left interface, eight Persian fonts, Persian text normalization and a custom dictionary.
+
+## Download
+
+| System | File |
+| --- | --- |
+| macOS, Apple Silicon | [`Bayan-macos-arm64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-arm64.dmg) |
+| macOS, Intel | [`Bayan-macos-x64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-x64.dmg) |
+| Windows | [`Bayan-windows-x64-setup.exe`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-windows-x64-setup.exe) |
+| Linux (Debian, Ubuntu) | [`Bayan-linux-amd64.deb`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-linux-amd64.deb) |
+
+All versions and SHA-256 checksums are on the [releases page](https://github.com/WhoisGray/Bayan/releases). So far Bayan has been tested mostly on Apple Silicon Macs; see [project status](#project-status).
+
+<details>
+<summary><b>macOS says Bayan cannot be opened</b></summary>
+
+Open the DMG and drag Bayan to the Applications folder. Bayan is not signed with an Apple developer certificate, so macOS may say it cannot be opened or cannot check it for malicious software. To allow it:
+
+1. Try to open Bayan once, then close the warning.
+2. Open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** beside the message about Bayan.
+
+Or run this once in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Bayan.app
+```
+
+Only do this for a copy you downloaded from the releases page; you can compare it with the published SHA-256 checksum.
+
+</details>
+
+<details>
+<summary><b>Updating Bayan</b></summary>
+
+On macOS and Windows, Bayan checks for updates when it opens. You can also check from **About**. When a new version is available, download it, save any transcript you want to keep, then choose **Install and restart**. On Linux, download and install the new DEB from the releases page.
+
+</details>
 
 ## From recording to subtitles
 
@@ -18,13 +83,21 @@ The interface supports both reading directions and includes eight Persian fonts.
 
 Open **Live transcription → System audio captions → Open live captions**. Leave the language on original speech for live transcription. Resize the floating window or use **+** and **−** to adjust the text. Closing the window stops capture. Save the session text in the main window before starting the next session.
 
+<details>
+<summary><b>System audio setup for macOS, Windows and Linux</b></summary>
+
 | System | System audio input |
 | --- | --- |
 | macOS 13 or later | Allow Bayan under **Privacy & Security → Screen & System Audio Recording**. |
 | Windows | Bayan uses the default WASAPI output device. |
 | Linux | Use a PulseAudio or PipeWire-Pulse output monitor with `parec` installed. On Debian and Ubuntu, install `pulseaudio-utils`. |
 
-### Summaries and caption translation
+</details>
+
+## More features
+
+<details>
+<summary><b>Summaries and caption translation</b></summary>
 
 Both use an AI model you choose under **Settings → AI connection**: [Ollama](https://ollama.com/) or LM Studio on this computer, OpenRouter, OpenAI, or any other OpenAI-compatible server. Enter an API key if the provider needs one, choose a model and press **Test connection**. Keys are kept in the system password store. Before transcript text goes to an online provider, Bayan names the host and asks once.
 
@@ -32,7 +105,10 @@ To summarize, open the editor, choose a summary type and language, then press **
 
 To translate captions, select Persian or English as the caption language. An online provider then receives the caption text continuously while captions run. Bayan displays the original speech while the translation is being generated.
 
-### Speakers
+</details>
+
+<details>
+<summary><b>Speakers</b></summary>
 
 Bayan can show who said what. Click a speaker's name on a segment to rename them everywhere, give the segment to someone else, or merge two speakers. Every step can be undone, and exports include the names.
 
@@ -40,30 +116,14 @@ Bayan can show who said what. Click a speaker's name on a segment to rename them
 - **Meetings:** choose **Live transcription → Record a meeting**. Your microphone becomes "Me" and the computer's sound becomes "Others". Wear headphones, or your microphone picks them up too.
 - **Other recordings:** choose **Detect speakers** after transcription. The first time, Bayan asks before it downloads an 8.4 MB model from GitHub. Your audio stays on your computer.
 
-### History
+</details>
+
+<details>
+<summary><b>History</b></summary>
 
 Turn on **Settings → Save history** to keep finished transcripts with their word times, edits and summaries. It is off by default. Open **History** to search all transcripts, or to open, rename or delete one. Everything stays on your computer, but the saved text is not encrypted and audio is not saved. Turning history off keeps what is already there.
 
-## Install on macOS
-
-Download the DMG for your Mac from the [releases page](https://github.com/WhoisGray/Bayan/releases): `Bayan-macos-arm64.dmg` for Apple Silicon, `Bayan-macos-x64.dmg` for Intel. Open it and drag Bayan to the Applications folder.
-
-Bayan is not signed with an Apple developer certificate, so macOS may say it cannot be opened or cannot check it for malicious software. To allow it:
-
-1. Try to open Bayan once, then close the warning.
-2. Open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** beside the message about Bayan.
-
-Or run this once in Terminal:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Bayan.app
-```
-
-Only do this for a copy you downloaded from the releases page; you can compare it with the published SHA-256 checksum.
-
-## Update Bayan
-
-On macOS and Windows, Bayan checks for updates when it opens. You can also check from **About**. When a new version is available, download it, save any transcript you want to keep, then choose **Install and restart**. On Linux, download and install the new DEB from the releases page.
+</details>
 
 ## Build from source
 
@@ -81,6 +141,17 @@ Run `npm test` for the frontend suite and `cargo test --locked --manifest-path c
 ## Project status
 
 An Apple Silicon build has been installed locally, and the desktop file workflow has produced a transcript and saved subtitles. Physical microphone capture, Windows and Linux installation, and release-wide network behavior still need verification. Word times are estimates. Review names and the start of each recording, where a Persian speech sample showed recognition errors. See the [known limitations](docs/KNOWN_LIMITATIONS.md), [speech checks](docs/REAL_SPEECH_SMOKE.md), and [development log](PROGRESS.md).
+
+## Contribute
+
+Bayan is a small project and every report helps.
+
+- **Found a problem?** [Open an issue](https://github.com/WhoisGray/Bayan/issues/new) with your system, the Bayan version and what happened.
+- **On Windows or Linux?** Those builds need testers most. Install Bayan, try a recording, and tell us what worked and what did not.
+- **Have a Persian recording that Bayan gets wrong?** Describe the kind of speech (accent, noise, number of speakers) in an issue. Do not attach private audio.
+- **Want to send code?** Read the [architecture notes](docs/ARCHITECTURE.md) and open a pull request. Contributions are accepted under GPL-3.0-or-later.
+
+And if you like where Bayan is going, [give it a star ⭐](https://github.com/WhoisGray/Bayan/stargazers) and share it with someone who works with Persian audio.
 
 ## Engine and license
 
