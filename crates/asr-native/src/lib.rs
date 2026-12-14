@@ -12,7 +12,9 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
+mod denoise;
 pub mod parallel;
+pub use denoise::Denoiser;
 
 pub use tinyasr::{Event, Models, Word};
 use tinyasr::{Files, Options, Session};
@@ -35,6 +37,8 @@ pub enum Command {
     Stream(usize),
     /// Begin a fresh stream. Language is `auto`, `en`, or `fa`.
     Start { language: String, beam: usize },
+    /// Turn noise reduction on or off for the streams started after this. Answered with `Selected`.
+    Denoise(bool),
     /// Samples are in the original stream timeline; partial frames are accepted.
     Push(Vec<f32>),
     /// Flush remaining samples and commit final words before closing the stream.
@@ -155,13 +159,15 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, loaded: &
         languages: model.langs().iter().map(|s| (*s).to_owned()).collect(),
         chunk_ms: model.chunk_ms(), sample_rate: tinyasr::SAMPLE_RATE, threads,
     }).map_err(|_| "response receiver closed".to_owned())?;
-    let mut sessions: [Option<Session<'_>>; STREAMS] = [None, None];
+    let mut sessions: [Option<(Session<'_>, Option<Denoiser>)>; STREAMS] = [None, None];
     let mut selected = 0;
+    let mut denoise = false;
     while let Ok(command) = commands.recv() {
         let session = &mut sessions[selected];
         let response = match command {
             Command::Stream(stream) if stream < STREAMS => { selected = stream; Response::Selected }
             Command::Stream(_) => Response::Error("unknown stream".into()),
+            Command::Denoise(enabled) => { denoise = enabled; Response::Selected }
             Command::Start { language, beam } => {
                 let langs = match languages(&language) {
                     Ok(langs) => langs,
@@ -174,17 +180,22 @@ fn run(asr_path: &Path, vad_path: &Path, threads: usize, pinned: bool, loaded: &
                 } else {
                     let origin = Instant::now();
                     let options = Options { beam, clock: Some(Box::new(move || origin.elapsed().as_secs_f64())), ..Default::default() };
-                    *session = Some(Session::new(model, langs, options));
+                    *session = Some((Session::new(model, langs, options), denoise.then(Denoiser::default)));
                     Response::Started
                 }
             }
             Command::Push(samples) => match session.as_mut() {
                 None => Response::Error("no active session".into()),
                 Some(_) if !valid_audio(&samples) => Response::Error("audio must contain at most 1048576 finite samples in [-1, 1]".into()),
-                Some(s) => Response::Events(s.push(&samples)),
+                Some((s, None)) => Response::Events(s.push(&samples)),
+                Some((s, Some(denoiser))) => Response::Events(s.push(&denoiser.process(&samples))),
             },
             Command::Finish => match session.take() {
-                Some(mut s) => Response::Finished(s.finish()),
+                Some((mut s, denoiser)) => {
+                    let mut events = denoiser.map(|denoiser| s.push(&denoiser.finish())).unwrap_or_default();
+                    events.extend(s.finish());
+                    Response::Finished(events)
+                }
                 None => Response::Error("no active session".into()),
             },
             Command::Cancel => { sessions = [None, None]; selected = 0; Response::Cancelled }
