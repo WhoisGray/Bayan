@@ -4,7 +4,7 @@ import { applySettings, settings } from '../store'
 import { t, type Key } from '../i18n'
 
 const messages = {
-  starting: 'dictation_starting', listening: 'dictation_listening', processing: 'dictation_processing', busy: 'dictation_busy', failed: 'dictation_failed', nothing: 'dictation_nothing',
+  starting: 'dictation_starting', listening: 'dictation_listening', processing: 'dictation_processing', busy: 'dictation_busy', failed: 'dictation_failed', nothing: 'dictation_nothing', nothing_hold: 'dictation_nothing_hold',
   copied: 'dictation_copied', copied_raw: 'dictation_copied_raw', copied_partial: 'dictation_copied_partial', copied_rest: 'dictation_copied_rest', copied_permission: 'dictation_copied_permission', clipboard_failed: 'dictation_clipboard_failed',
 } as const satisfies Record<string, Key>
 type Shown = { code: keyof typeof messages; locale: 'fa' | 'en'; os?: string }

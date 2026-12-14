@@ -370,7 +370,7 @@ fn dictate(app: &AppHandle, stop: &AtomicBool) -> Option<&'static str> {
     let state = app.state::<Dictation>();
     if !groups.is_empty() && formatted_all && state.lock().settings.save_history { formatted(app, &groups, true); }
     let rest = typist.rest.trim();
-    if rest.is_empty() { return if result.is_err() { Some("failed") } else if typist.typed { None } else { Some("nothing") }; }
+    if rest.is_empty() { return if result.is_err() { Some("failed") } else if typist.typed { None } else if state.lock().settings.mode == Mode::Hold { Some("nothing_hold") } else { Some("nothing") }; }
     // Text that is incomplete, unformatted or meant for another window is offered in the clipboard instead.
     let complete = result.is_ok() && formatted_all && !typist.typed;
     let mut system = state.system.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
