@@ -44,6 +44,9 @@ jobs:
       - run: npm test
       - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
       - run: npm run tauri -- build --bundles ${{ matrix.bundle }}
+        env:
+          # Without this Tauri skips the Finder step on CI and the disk image opens with no background or layout.
+          TAURI_BUNDLER_DMG_IGNORE_CI: true
       - name: Collect package and checksum
         shell: bash
         env:
@@ -63,6 +66,7 @@ jobs:
               codesign --verify --strict --deep dmg-check/Bayan.app
               test -L dmg-check/Applications
               test -s dmg-check/.background/background.png
+              test -s dmg-check/.DS_Store
               hdiutil detach dmg-check
               ;;
             Windows)

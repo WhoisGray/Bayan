@@ -282,3 +282,7 @@ Branch `feat/readme`, documentation only (`README.md`, `README.fa.md`). Both pag
 Tested: the icon and screenshot paths exist in the repository, and the four download file names match `.github/workflows/desktop-artifacts.yml`.
 
 Not tested: how GitHub renders either page (badges, collapsible sections, the left-to-right code blocks inside the Persian page, and the Persian heading links); that the `releases/latest/download/` links resolve for the current release. `npm test` and the builds were not run, as no code changed.
+
+## 2026-12-14: disk image layout was missing from hosted builds
+
+The Apple Silicon DMG from the v0.4.0 draft was downloaded and opened on macOS 15: checksum and ad-hoc signature are valid and the app icon is correct, but the window had no background, default icon positions and no first-open help. Cause: with `CI=true` Tauri passes `--skip-jenkins` to its disk image script, which skips the Finder layout step. The packaging workflow now sets `TAURI_BUNDLER_DMG_IGNORE_CI` and fails if the image has no `.DS_Store`. The earlier entry's "seen in Finder" was a hand-made image only.
