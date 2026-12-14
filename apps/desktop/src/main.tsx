@@ -17,5 +17,6 @@ import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const label = isTauri() ? getCurrentWindow().label : 'main'
+document.documentElement.dataset.window = label
 const Screen = label === 'captions' ? CaptionWidget : label === 'dictation' ? DictationIndicator : App
 createRoot(document.getElementById('app')!).render(<StrictMode><Screen /></StrictMode>)

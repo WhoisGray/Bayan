@@ -10,7 +10,7 @@ export type DictationSettings = { enabled: boolean; shortcut: string; mode: 'hol
 type Status = DictationSettings & { shortcutReady: boolean; accessibility: boolean; wayland: boolean }
 type Request = { id: number; groups: RawWord[][]; saveHistory: boolean }
 
-export const dictation = reactive<Status & { loaded: boolean }>({ loaded: false, enabled: false, shortcut: '', mode: 'hold', saveHistory: false, shortcutReady: false, accessibility: true, wayland: false })
+export const dictation = reactive<Status & { loaded: boolean }>({ loaded: false, enabled: false, shortcut: '', mode: 'toggle', saveHistory: false, shortcutReady: false, accessibility: true, wayland: false })
 export function dictationErrorKey(error: unknown): Key {
   return error === 'invalid_shortcut' ? 'dictation_error_shortcut' : 'dictation_error_settings'
 }
@@ -40,14 +40,18 @@ async function connect() {
 export function startDictation() {
   void connect()
   let locale = settings.locale
-  return subscribe(() => { if (locale !== settings.locale) { locale = settings.locale; void connect() } })
+  window.addEventListener('focus', refreshDictation)
+  const stop = subscribe(() => { if (locale !== settings.locale) { locale = settings.locale; void connect() } })
+  return () => { stop(); window.removeEventListener('focus', refreshDictation) }
 }
 
 export async function saveDictationSettings(change: Partial<DictationSettings>) {
   const { enabled, shortcut, mode, saveHistory } = dictation
   Object.assign(dictation, await invoke<Status>('dictation_save', { settings: { enabled, shortcut, mode, saveHistory, ...change } }))
 }
+export const requestAccessibility = () => invoke('dictation_request_accessibility')
 /** Permission is granted outside the app, so it is read again when the window returns to the front. */
 export async function refreshDictation() {
-  if (dictation.loaded) Object.assign(dictation, await invoke<Status>('dictation_status'))
+  if (!dictation.loaded) return
+  try { Object.assign(dictation, await invoke<Status>('dictation_status')) } catch { /* the next focus tries again */ }
 }

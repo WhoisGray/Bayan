@@ -33,7 +33,7 @@ test('shortcuts are read from physical keys, so the layout does not matter', () 
 
 const saved = { localStorage: globalThis.localStorage, document: globalThis.document, window: globalThis.window, isTauri: globalThis.isTauri }
 const status = { enabled: true, shortcut: 'Control+Shift+Space', mode: 'hold', saveHistory: false, shortcutReady: true, accessibility: false, wayland: false }
-let Settings, Indicator, server, store, history, dictation, i18n, calls, ask, fail
+let Settings, Indicator, HomeDictation, barHeights, server, store, history, dictation, i18n, calls, ask, fail
 const settle = () => new Promise(resolve => setTimeout(resolve, 5))
 const named = name => calls.filter(([command]) => command === name).map(([, args]) => args)
 before(async () => {
@@ -58,7 +58,8 @@ before(async () => {
   i18n = await server.ssrLoadModule('/src/i18n.ts')
   dictation = await server.ssrLoadModule('/src/dictation.ts')
   Settings = (await server.ssrLoadModule('/src/components/DictationSettings.tsx')).default
-  Indicator = (await server.ssrLoadModule('/src/views/DictationIndicator.tsx')).default
+  ;({ default: Indicator, barHeights } = await server.ssrLoadModule('/src/views/DictationIndicator.tsx'))
+  ;({ HomeDictation } = await server.ssrLoadModule('/src/components/HomeDictation.tsx'))
   globalThis.document = { documentElement: { style: { setProperty() {} } } }
   store.settings.locale = 'en'
   dictation.startDictation()
@@ -104,6 +105,26 @@ test('settings change one value at a time and the tray follows the language', as
   await settle()
   const [{ locale, labels }] = named('dictation_connect')
   assert.deepEqual([locale, labels.quit], ['fa', 'خروج از بیان'])
+})
+test('the voice bars are flat in silence, move with the voice and stay inside the window', () => {
+  assert.equal(new Set(barHeights(0, 3)).size, 1)
+  assert.notDeepEqual(barHeights(.8, 1), barHeights(.8, 1.1))
+  for (let second = 0; second < 5; second += .05) assert.ok(barHeights(1, second).every(height => height >= .14 && height <= 1))
+})
+test('the home card offers the step that is missing', () => {
+  store.settings.locale = 'en'
+  store.runtime.value = { os: 'macos', architecture: 'arm64', logicalCores: 1, engineReady: true }
+  for (const [change, shown, hidden] of [
+    [{ enabled: false }, ['home_dictation_off', 'home_dictation_turn_on'], 'dictation_access_open'],
+    [{}, ['dictation_access_missing', 'dictation_access_open'], 'home_dictation_turn_on'],
+    [{ accessibility: true, shortcutReady: false }, ['dictation_shortcut_taken'], 'dictation_access_open'],
+    [{ accessibility: true, mode: 'toggle' }, ['home_dictation_toggle'], 'dictation_access_open'],
+  ]) {
+    Object.assign(dictation.dictation, status, { loaded: true }, change)
+    const html = renderToStaticMarkup(createElement(HomeDictation)).replaceAll('&amp;', '&')
+    for (const key of shown) assert.ok(html.includes(i18n.t(key)), key)
+    assert.ok(!html.includes(i18n.t(hidden)), hidden)
+  }
 })
 test('settings and the indicator render in both languages', async () => {
   store.runtime.value = { os: 'macos', architecture: 'arm64', logicalCores: 1, engineReady: true }

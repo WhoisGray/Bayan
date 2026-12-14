@@ -5,6 +5,7 @@ import { action, active, ffmpeg, isDesktop, runtime, settings, transcript, view 
 import { useStoreRevision } from '../react-store'
 import { segmentText } from '../../../../packages/transcript-utils/index.ts'
 import { HomeActions } from '../components/HomeActions'
+import { HomeDictation } from '../components/HomeDictation'
 import wave from '../assets/studio-wave.webp'
 
 export default function HomeReact() {
@@ -23,6 +24,7 @@ export default function HomeReact() {
       <Glass className="studio-intro" tint="#062726" data-theme="dark" variant={settings.glassMode}><h2>{t('home_studio')}</h2><p>{t('home_intro')}</p></Glass>
       <HomeActions live={t('nav_live')} file={t('home_open_file')} onLive={() => { view.value = 'live' }} onFile={openFile} />
     </section>
+    <HomeDictation />
     <div className="studio-summary">
       <section className="studio-section transcript-summary">
         <h2><NotebookPen size={19} />{t('home_last')}</h2>

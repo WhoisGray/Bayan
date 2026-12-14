@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Switch } from 'glisse'
-import { invoke } from '@tauri-apps/api/core'
 import { Select } from './Select'
-import { dictation, dictationErrorKey, refreshDictation, saveDictationSettings, type DictationSettings as Saved } from '../dictation'
+import { dictation, dictationErrorKey, refreshDictation, requestAccessibility, saveDictationSettings, type DictationSettings as Saved } from '../dictation'
 import { shortcutFromKeys, shortcutLabel } from '../dictation-text'
 import { history } from '../history'
 import { t, type Key } from '../i18n'
@@ -20,12 +19,7 @@ export default function DictationSettings() {
     setBusy(true); setError(undefined)
     try { await saveDictationSettings(change) } catch (reason) { setError(dictationErrorKey(reason)) } finally { setBusy(false) }
   }
-  useEffect(() => {
-    const refresh = () => { void refreshDictation().catch(() => {}) }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
-  }, [])
+  useEffect(() => { void refreshDictation() }, [])
   function capture(event: React.KeyboardEvent) {
     if (!recording) return
     // Tab still leaves the button, so the keyboard is never trapped.
@@ -55,7 +49,7 @@ export default function DictationSettings() {
       </div>
       {mac && <div className="setting">
         <div className="ai-notice"><h2>{t('dictation_access')}</h2><p className={`hint${dictation.accessibility ? '' : ' warn'}`}>{t(dictation.accessibility ? 'dictation_access_ready' : 'dictation_access_missing')}</p></div>
-        {!dictation.accessibility && <Button onClick={() => { setError(undefined); invoke('dictation_request_accessibility').catch(() => setError('dictation_error_settings')) }}>{t('dictation_access_open')}</Button>}
+        {!dictation.accessibility && <Button onClick={() => { setError(undefined); requestAccessibility().catch(() => setError('dictation_error_settings')) }}>{t('dictation_access_open')}</Button>}
       </div>}
       {dictation.wayland && <p className="hint warn">{t('dictation_wayland')}</p>}
       <div className="setting">

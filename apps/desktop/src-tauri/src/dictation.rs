@@ -205,7 +205,7 @@ fn tray(app: &AppHandle, labels: &Labels) -> tauri::Result<()> {
 fn build_indicator(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = tauri::WebviewWindowBuilder::new(app, INDICATOR, tauri::WebviewUrl::App("index.html".into()))
         .title("Bayan · Dictation").inner_size(WIDTH, HEIGHT).resizable(false).decorations(false).skip_taskbar(true)
-        .always_on_top(true).visible_on_all_workspaces(true).focused(false).focusable(false).visible(false);
+        .always_on_top(true).visible_on_all_workspaces(true).focused(false).focusable(false).visible(false).theme(Some(tauri::Theme::Dark));
     // The system draws the glass behind the page. Linux has no common blur, so the page draws a solid background there.
     #[cfg(target_os = "macos")]
     let window = window.transparent(true).effects(EffectsBuilder::new().effect(Effect::HudWindow).state(EffectState::Active).radius(HEIGHT / 2.).build());
