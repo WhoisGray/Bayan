@@ -7,7 +7,7 @@ test('pending native registrations are released on stop and restart registers on
   globalThis.localStorage = { getItem: key => key === 'sttban.settings.v1' ? '{"fastFiles":"yes","fastWorkers":0}' : null, setItem: () => {} }
   globalThis.document = { documentElement: { style: { setProperty() {} } } }
   let confirmReplacement = false
-  // A window.confirm here would be ignored: the store must ask through the native dialog command.
+  // A window.confirm here would be ignored: the store must ask through the app's own dialog.
   globalThis.window = { confirm: () => { throw new Error('window.confirm is a no-op in the macOS webview') } }
   const active = new Set()
   let resolveFirst
@@ -20,7 +20,6 @@ test('pending native registrations are released on stop and restart registers on
     invoke: async (name, args) => {
       commands.push(name)
       if (name === 'transcribe_file') fileWorkers.push(args.workers)
-      if (name === 'confirm_replace') return confirmReplacement
       if (name === 'caption_register') {
         calls++
         const entry = { id: args.id, channel: args.channel }
@@ -45,6 +44,9 @@ test('pending native registrations are released on stop and restart registers on
   })
   try {
     const store = await server.ssrLoadModule('/src/store.ts')
+    const { subscribe } = await server.ssrLoadModule('/src/react-store.ts')
+    const asked = []
+    subscribe(() => { if (store.question.open) { asked.push(store.question.title); store.answerQuestion(confirmReplacement) } })
     const first = store.start()
     await store.action('start_recording')
     assert.equal(commands.includes('start_recording'), false)
@@ -83,6 +85,11 @@ test('pending native registrations are released on stop and restart registers on
     }
     await store.askToClear()
     assert.equal(store.transcript.value.segments[0].words[0].text, 'final', 'declining keeps the transcript')
+    assert.equal(asked.length, 5)
+    const replaced = store.ask('first', '')
+    const latest = store.ask('second', '')
+    store.answerQuestion(true)
+    assert.deepEqual([await replaced, await latest], [false, true], 'a newer question cancels the older one')
     confirmReplacement = true
     await store.action('transcribe_file')
     const pickerChannel = channels.at(-1)

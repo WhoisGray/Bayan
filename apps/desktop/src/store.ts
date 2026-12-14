@@ -431,28 +431,34 @@ export function handleEvent(event: AsrEvent, speaker?: number) {
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
 
+export const question = reactive({ open: false, title: '', message: '' })
+let resolveQuestion = (_yes: boolean) => {}
 /**
- * Asks in a native dialog. `window.confirm` answers false at once in the macOS webview,
- * which silently blocked every file after the first.
+ * Asks in the app's own dialog (App.tsx). `window.confirm` answers false at once in the macOS webview,
+ * and the system pop-up reported OK for a cancelled question. The app keeps running while the question
+ * is open, so callers check `active` again after the answer.
  */
-export async function nativeConfirm(title: string, message: string): Promise<boolean> {
-  try {
-    return await invoke<boolean>('confirm_replace', { title, message })
-  } catch (error) {
-    notice.value = String(error)
-    return false
-  }
+export function ask(title: string, message: string): Promise<boolean> {
+  answerQuestion(false)
+  return new Promise(resolve => {
+    resolveQuestion = resolve
+    Object.assign(question, { open: true, title, message })
+  })
+}
+export function answerQuestion(yes: boolean) {
+  question.open = false
+  resolveQuestion(yes)
 }
 
 /** Clears the transcript on screen after the user agrees. */
 export async function askToClear() {
-  if (await nativeConfirm(t('clear_title'), t('clear_confirm')) && !active.value) clearTranscript()
+  if (await ask(t('clear_title'), t('clear_confirm')) && !active.value) clearTranscript()
 }
 
 function confirmReplace(file: boolean): Promise<boolean> {
-  if (!file) return nativeConfirm(t('replace_title'), t('replace_confirm'))
+  if (!file) return ask(t('replace_title'), t('replace_confirm'))
   const fa = settings.locale === 'fa'
-  return nativeConfirm(fa ? 'فایل جدید' : 'New file', fa
+  return ask(fa ? 'فایل جدید' : 'New file', fa
     ? 'با انتخاب فایل جدید، متن، ویرایش‌ها و صدای جلسهٔ فعلی پاک می‌شوند. پیش از ادامه خروجی بگیرید. اگر انتخاب فایل را لغو کنید، جلسهٔ فعلی باقی می‌ماند. ادامه می‌دهید؟'
     : 'Selecting a new file will replace the current transcript, edits and session audio. Export anything you need first. Cancelling the file picker keeps the current session. Continue?')
 }

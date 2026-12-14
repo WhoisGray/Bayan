@@ -12,7 +12,7 @@ before(async () => {
   globalThis.localStorage = { getItem: () => null, setItem() {} }
   globalThis.isTauri = true
   const callbacks = new Map()
-  globalThis.window = { confirm: () => true, __TAURI_INTERNALS__: {
+  globalThis.window = { __TAURI_INTERNALS__: {
     transformCallback(callback) { const id = callbacks.size + 1; callbacks.set(id, callback); return id },
     unregisterCallback() {},
     // Serialized like the real bridge, so a call keeps what was sent at that moment.
@@ -25,6 +25,8 @@ before(async () => {
   } }
   server = await createServer({ configFile: 'apps/desktop/vite.config.ts', server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] } })
   store = await server.ssrLoadModule('/src/store.ts')
+  const { subscribe } = await server.ssrLoadModule('/src/react-store.ts')
+  subscribe(() => { if (store.question.open) store.answerQuestion(true) })
   history = await server.ssrLoadModule('/src/history.ts')
   ai = await server.ssrLoadModule('/src/ai.ts')
   i18n = await server.ssrLoadModule('/src/i18n.ts')

@@ -532,18 +532,6 @@ fn transcribe_file(window: tauri::WebviewWindow, app: AppHandle, state: State<'_
     let workers = workers.min(thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
     let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::File { channels }, workers); Ok(())
 }
-/// Native yes/no question (new file, restart for an update). The webview's `window.confirm`
-/// returns false at once inside Tauri on macOS, so the question uses a native dialog.
-#[tauri::command]
-fn confirm_replace(window: tauri::WebviewWindow, title: String, message: String) -> Result<bool, String> {
-    authorize_command(window.label(), CommandWindow::Main)?;
-    if title.len() > 200 || message.len() > 2000 { return Err("The question is too long".into()); }
-    // Without a parent, macOS draws a pop-up in another process, which reported OK for a cancelled question.
-    let answer = rfd::MessageDialog::new().set_parent(&window).set_level(rfd::MessageLevel::Warning)
-        .set_title(&title).set_description(&message)
-        .set_buttons(rfd::MessageButtons::OkCancel).show();
-    Ok(matches!(answer, rfd::MessageDialogResult::Ok))
-}
 #[tauri::command]
 fn session_audio(window: tauri::WebviewWindow, state: State<'_, Controller>, start: usize) -> Result<tauri::ipc::Response, String> {
     authorize_command(window.label(), CommandWindow::Main)?;
@@ -589,7 +577,7 @@ fn main() {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file, confirm_replace,
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
             history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
             dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch,

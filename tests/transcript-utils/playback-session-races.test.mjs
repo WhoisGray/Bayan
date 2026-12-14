@@ -7,7 +7,7 @@ test('session replacement and pause discard late PCM success and rejection', asy
   const previous = { localStorage: globalThis.localStorage, document: globalThis.document, window: globalThis.window, AudioContext: globalThis.AudioContext, __sttbanPlaybackMock: globalThis.__sttbanPlaybackMock }
   globalThis.localStorage = { getItem: () => null, setItem: () => {} }
   globalThis.document = { documentElement: { style: { setProperty() {} } } }
-  globalThis.window = { confirm: () => true }
+  globalThis.window = {}
   const nodes = [], reads = [], channels = []
   class FakeAudioContext {
     currentTime = 0
@@ -32,6 +32,8 @@ test('session replacement and pause discard late PCM success and rejection', asy
   const tick = () => new Promise(resolve => setImmediate(resolve))
   try {
     const store = await server.ssrLoadModule('/src/store.ts')
+    const { subscribe } = await server.ssrLoadModule('/src/react-store.ts')
+    subscribe(() => { if (store.question.open) store.answerQuestion(true) })
     await store.start()
     await store.action('transcribe_file')
     const first = channels.at(-1)

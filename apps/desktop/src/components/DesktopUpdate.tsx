@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { t } from '../i18n'
-import { active, hasTranscript, nativeConfirm, runtime } from '../store'
+import { active, ask, hasTranscript, runtime } from '../store'
 
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing' | 'installed' | 'failed'
 
@@ -60,7 +60,8 @@ export default function DesktopUpdate({ showControls }: { showControls: boolean 
 
   async function install() {
     if (active.value || !update.current) return
-    if (hasTranscript.value && !await nativeConfirm(t('update_install'), t('update_restart_warning'))) return
+    if (hasTranscript.value && !await ask(t('update_install'), t('update_restart_warning'))) return
+    if (active.value) return
     setPhase('installing')
     try {
       await update.current.install()

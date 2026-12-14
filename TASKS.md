@@ -1,6 +1,6 @@
 # Tasks
 
-Glass interface and transcript safety (2026-12-13): REVIEW. Automated tests, a Chromium check with sample data and a native macOS debug-build check pass. Still open: check a release build, History and About natively, the New file and update questions, and microphone transcription; translate the question buttons to Persian; check scrolling with a long transcript, the reduced-transparency fallback and text contrast; check Windows and Linux; replace the README screenshots.
+Glass interface and transcript safety (2026-12-13): REVIEW. Automated tests, a Chromium check with sample data and a native macOS debug-build check pass. Still open: check a release build, History and About natively, the update and history questions, and microphone transcription; check scrolling with a long transcript, the reduced-transparency fallback and text contrast; check Windows and Linux; replace the README screenshots.
 
 Fast mode for files (2026-12-13): REVIEW, experimental and on by default (owner's decision, 2026-12-13). Splitter, ordering, cancellation, language lock and the setting pass automated tests; speed and text were measured on synthetic English and clean single-speaker Persian. Still open: compare text and word times on real conversations and noisy recordings, in Persian and English; run it in the desktop app, including Cancel and choosing a second file; try files of an hour or more; check Windows and Linux. Reconsider the default if those differ much from the normal mode.
 

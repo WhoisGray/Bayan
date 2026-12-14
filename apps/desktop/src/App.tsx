@@ -1,9 +1,10 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Button, Dialog } from 'glisse'
 import { AudioLines, FileAudio2, History as HistoryIcon, House, Info, NotebookPen, SlidersHorizontal } from 'lucide-react'
 import { t, statusMessage, stateLabel, formatNumber } from './i18n'
-import { active, ffmpeg, runtime, settings, start, status, stop, view, type View } from './store'
+import { active, answerQuestion, ffmpeg, question, runtime, settings, start, status, stop, view, type View } from './store'
 import { loadHistory } from './history'
 import { startDictation } from './dictation'
 import { useStoreRevision } from './react-store'
@@ -50,5 +51,7 @@ export default function App() {
     <div className="brand"><img src={brand} width="46" height="46" alt="" /><div><strong>{t('appName')}</strong><small>{t('tagline')} · <bdi dir="ltr">v{version}</bdi></small></div></div>
     <nav aria-label={t('nav_label')}>{items.map(item => <button key={item.id} type="button" className={`${selected === item.id ? 'active' : ''} ${item.id === 'settings' ? 'utility' : ''}`} aria-current={selected === item.id ? 'page' : undefined} aria-label={t(item.label)} title={t(item.label)} onClick={() => { view.value = item.id }}><item.icon size={19} strokeWidth={1.75} /><span>{t(item.label)}</span></button>)}</nav>
     <div className="studio-status" role="status" title={statusMessage(status.value) || stateLabel(status.value.state)}><i className={`${status.value.state === 'recording' ? 'recording' : ''} ${active.value ? 'busy' : ''} ${status.value.state === 'error' ? 'error' : ''}`} /><span>{stateLabel(status.value.state)}</span></div>
-  </aside><main ref={main} className="main"><DesktopUpdate showControls={selected === 'about'} /><Suspense fallback={null}><Screen /></Suspense></main></div>
+  </aside><main ref={main} className="main"><DesktopUpdate showControls={selected === 'about'} /><Suspense fallback={null}><Screen /></Suspense>
+    <Dialog open={question.open} onOpenChange={open => { if (!open) answerQuestion(false) }} title={question.title} description={question.message}
+      actions={<><Button onClick={() => answerQuestion(false)}>{t('cancel')}</Button><Button destructive onClick={() => answerQuestion(true)}>{t('ok')}</Button></>} /></main></div>
 }

@@ -15,14 +15,14 @@ async function sources(dir = root) {
 }
 
 // window.confirm answers false at once in the macOS webview, so a second file could never be chosen.
-test('desktop questions use the native dialog, not window.confirm', async () => {
+test('questions use the app dialog, not window.confirm or a system pop-up', async () => {
   for (const file of await sources()) {
     const text = await readFile(file, 'utf8')
     assert.doesNotMatch(text, /window\.confirm\s*\(/, file.pathname)
   }
-  const main = await readFile(new URL('../src-tauri/src/main.rs', root), 'utf8')
-  assert.match(main, /fn confirm_replace\(window: tauri::WebviewWindow[^)]*\)[^{]*\{\s*authorize_command\(window\.label\(\), CommandWindow::Main\)\?;/)
-  // A dialog without a parent is a pop-up from another macOS process, which answered OK when cancelled.
-  assert.match(main, /MessageDialog::new\(\)\.set_parent\(&window\)/)
-  assert.match(main, /generate_handler!\[[^\]]*confirm_replace/)
+  // The macOS pop-up is drawn by another process and reported OK for a cancelled question.
+  assert.doesNotMatch(await readFile(new URL('../src-tauri/src/main.rs', root), 'utf8'), /MessageDialog/)
+  const app = await readFile(new URL('App.tsx', root), 'utf8')
+  const actions = app.slice(app.indexOf('<Dialog open={question.open}'))
+  assert.ok(actions.indexOf("{t('cancel')}") < actions.indexOf("{t('ok')}"), 'Cancel comes first, so it gets the initial focus')
 })
