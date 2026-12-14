@@ -30,6 +30,7 @@ jobs:
           repository: dkaraush/tinyasr
           ref: 5144cc9dc6251fc6f451d59f3431e1664ab07fc3
           path: vendor/tinyasr
+      - run: git -C vendor/tinyasr apply ../../patches/tinyasr-blank-penalty.patch
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
   audio-tests:
@@ -60,6 +61,7 @@ jobs:
           repository: dkaraush/tinyasr
           ref: 5144cc9dc6251fc6f451d59f3431e1664ab07fc3
           path: vendor/tinyasr
+      - run: git -C vendor/tinyasr apply ../../patches/tinyasr-blank-penalty.patch
       - uses: actions/setup-node@v4
         with:
           node-version: 22

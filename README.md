@@ -54,6 +54,7 @@ Install Node.js 22, Rust, and the [Tauri 2 prerequisites for your platform](http
 
 ```sh
 git submodule update --init --recursive
+git -C vendor/tinyasr apply ../../patches/tinyasr-blank-penalty.patch
 npm ci
 npm run tauri -- dev
 ```

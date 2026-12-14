@@ -1,0 +1,67 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 42d9083..ee2755e 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -58,6 +58,10 @@ pub use file::Transcription;
+ pub use session::Session;
+ pub use vad::{Vad, VadState};
+ 
++/// Bayan patch: taken off the blank logit in the greedy full-context pass, which could otherwise stay on blank after
++/// a short opener ("Yes, please.") and drop the rest of the sentence. The streaming pass is unchanged.
++pub const FULL_BLANK_PENALTY: f32 = 1.0;
++
+ /// Sample rate of all audio in and out (mono f32 in [-1, 1]).
+ pub const SAMPLE_RATE: u32 = 16_000;
+ 
+diff --git a/src/model.rs b/src/model.rs
+index 2b9e8d1..6cce3f7 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1754,8 +1754,8 @@ impl Model {
+         y
+     }
+ 
+-    /// Greedy RNN-T over encoder frames, continuing from `dec`.
+-    fn greedy(&self, enc: &[f32], t: usize, lang: usize, dec: &mut Decoding, frame0: u32) -> Vec<Token> {
++    /// Greedy RNN-T over encoder frames, continuing from `dec`; `blank_penalty` is taken off the blank logit.
++    fn greedy(&self, enc: &[f32], t: usize, lang: usize, dec: &mut Decoding, frame0: u32, blank_penalty: f32) -> Vec<Token> {
+         self.ensure_lang(dec, lang);
+         if let Some(dur) = &self.dur {
+             return self.greedy_tdt(dur, enc, t, lang, dec, frame0);
+@@ -1770,7 +1770,8 @@ impl Model {
+             for _ in 0..max_symbols() {
+                 let e = &ep[i * jd..(i + 1) * jd];
+                 crate::kernels::vector(#[inline(always)] || h.iter_mut().zip(e).zip(&dec.out).for_each(|((v, e), o)| *v = tanh(e + o)));
+-                let logit = out.apply(&h, 1);
++                let mut logit = out.apply(&h, 1);
++                logit[0] -= blank_penalty; // output 0 is blank in every language
+                 let (best, &m) = logit.iter().enumerate().fold((0, &f32::MIN), |a, b| if b.1 > a.1 { b } else { a });
+                 let id = ids[best];
+                 if id == 0 {
+@@ -2010,7 +2011,7 @@ impl Model {
+                 return Model::best(&hyps);
+             }
+             let mut dec = Decoding::new(self, lang);
+-            self.greedy(enc, te, lang, &mut dec, 0)
++            self.greedy(enc, te, lang, &mut dec, 0, crate::FULL_BLANK_PENALTY)
+         };
+         if serial_dec { crate::par::serial(search) } else { search() }
+     }
+@@ -2033,7 +2034,7 @@ impl Model {
+         let d = self.stacks.iter().map(|s| s.dim).max().unwrap_or(0);
+         let enc = &enc[..te * d];
+         let mut dec = Decoding::new(self, lang);
+-        let toks = self.greedy(enc, te, lang, &mut dec, 0);
++        let toks = self.greedy(enc, te, lang, &mut dec, 0, crate::FULL_BLANK_PENALTY);
+         let p = self.head.as_ref().map(|h| {
+             let n = te.min(HEAD_K);
+             let mut last = vec![0.0; HEAD_K * d];
+@@ -2221,7 +2222,7 @@ impl<'m> Stream<'m> {
+             self.enc.extend_from_slice(&enc);
+         }
+         let frame0 = (self.chunks * t / 2) as u32;
+-        m.greedy(&enc, te, self.lang, &mut self.dec, frame0)
++        m.greedy(&enc, te, self.lang, &mut self.dec, frame0, 0.0)
+     }
+ }
+ 

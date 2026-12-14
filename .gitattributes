@@ -1,0 +1,2 @@
+# Git applies the engine patch on Windows only if it keeps LF line endings.
+*.patch -text
