@@ -60,6 +60,7 @@
 
 ```sh
 git submodule update --init --recursive
+git -C vendor/tinyasr apply ../../patches/tinyasr-blank-penalty.patch
 npm ci
 npm run tauri -- dev
 ```

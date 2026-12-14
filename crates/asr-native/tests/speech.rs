@@ -90,3 +90,43 @@ fn direct_upstream_speech_reference() {
     eprintln!("upstream recognized: {transcript}");
     assert!(!words.is_empty());
 }
+
+/// Without patches/tinyasr-blank-penalty.patch the final pass commits only "Yes, please." for some of these.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires local models and the macOS voice Daniel"]
+fn keeps_the_sentence_after_a_short_opener() {
+    let path = std::env::temp_dir().join(format!("bayan-opener-{}.wav", std::process::id()));
+    let said = std::process::Command::new("say")
+        .args(["-v", "Daniel", "--data-format=LEI16@16000", "-o"])
+        .arg(&path)
+        .arg("Yes, please. I have read the report and I have three questions about the numbers.")
+        .status().unwrap();
+    assert!(said.success());
+    let mut speech = Vec::new();
+    sttban_file_audio::decode_auto(&path, |_| (), |chunk| { speech.extend_from_slice(chunk); Ok(()) }).unwrap();
+    fs::remove_file(&path).unwrap();
+
+    let worker = Worker::spawn(std::env::var("TINYASR_TEST_ASR").unwrap().into(), std::env::var("TINYASR_TEST_VAD").unwrap().into(), 2);
+    let recv = || worker.responses.recv_timeout(Duration::from_secs(120)).expect("worker timed out");
+    assert!(matches!(recv(), Response::Ready { .. }));
+    for lead in [4800, 8000, 11680, 17600] {
+        worker.commands.send(Command::Start { language: "en".into(), beam: 1 }).unwrap();
+        assert!(matches!(recv(), Response::Started));
+        let samples = [vec![0.0; lead], speech.clone(), vec![0.0; 40000]].concat();
+        let mut words = Vec::new();
+        for chunk in samples.chunks(1600) {
+            worker.commands.send(Command::Push(chunk.to_vec())).unwrap();
+            let Response::Events(events) = recv() else { panic!("expected events") };
+            collect_commits(events, &mut words);
+        }
+        worker.commands.send(Command::Finish).unwrap();
+        let Response::Finished(events) = recv() else { panic!("expected the end") };
+        collect_commits(events, &mut words);
+        let text: Vec<_> = words.iter().map(|word| word.text.to_lowercase()).collect();
+        eprintln!("{lead}: {}", text.join(" "));
+        assert!(text.len() >= 14 && text.last().unwrap().contains("numbers"), "lead {lead}: {text:?}");
+    }
+    worker.commands.send(Command::Shutdown).unwrap();
+    worker.thread.join().unwrap();
+}

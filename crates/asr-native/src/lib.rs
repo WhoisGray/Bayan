@@ -17,6 +17,9 @@ pub mod parallel;
 pub use tinyasr::{Event, Models, Word};
 use tinyasr::{Files, Options, Session};
 
+// Does not compile until patches/tinyasr-blank-penalty.patch is applied to vendor/tinyasr; see README.md.
+const _: f32 = tinyasr::FULL_BLANK_PENALTY;
+
 const MAX_MODEL_BYTES: u64 = 1024 * 1024 * 1024;
 const ASR_SHA256: &str = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411";
 const VAD_SHA256: &str = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13";
