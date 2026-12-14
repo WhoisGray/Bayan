@@ -6,6 +6,8 @@ The local submodule is pinned at `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`, not
 
 This check did not inventory transitive dependencies, fonts, codecs, model training sources or a particular distributable. Confirm applicable notices, corresponding source and attribution for the actual artifacts and obtain appropriate legal review before distribution. It is not a comprehensive audit or permission to release.
 
+Local modification (2026-12-14): Bayan builds the engine with `patches/tinyasr-blank-penalty.patch`, a change to its GPL-3.0-or-later source that is itself GPL-3.0-or-later. Corresponding source for a release must include the patch, which is in this repository. No dependency or model was added.
+
 ## Historical note: `e034289132667fa8e87dd8d474a4dc59d447b2dc` (2026-11-30)
 
 The following records the earlier revision; its links are historical, not the current pin.

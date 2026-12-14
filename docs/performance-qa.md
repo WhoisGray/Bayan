@@ -165,3 +165,20 @@ Real recorded speech, not synthetic: the 50 sample clips of [ManaTTS](https://gi
 The reference counts are not an accuracy figure: some clips are rated MIDDLE or REJECT by the dataset, and spacing differences count as errors. They show only that Fast mode was no worse than the normal mode here.
 
 **Decision:** Fast mode ships as experimental and, by the project owner's decision, on by default. It passes the 1.5x and small-difference test on synthetic English and on clean single-speaker Persian. Known risks: noisy or conversational recordings are unmeasured with this splitter (an earlier version differed from the normal mode on about one word in eight of a Persian interview, pull request 1), and "Persian and English", the default language setting, uses one language for a whole mixed file. Also not measured: files longer than 268 s with this splitter, the desktop app end to end, and other machines.
+
+## Lost sentence endings: blank penalty (2026-12-13)
+
+Six macOS English voices, clean audio, language fixed to English, beam 1 unless stated, on engine `5144cc9` in a temporary harness outside this repository. "Plain" is 36 sentences with two lengths of leading silence (432 recordings, 5,688 words). "Openers" is 8 sentences that start with a short phrase, with eight lengths of leading silence (384 recordings, 5,184 words). "Endings" counts recordings that lost two or more words at the end.
+
+| Variant | Plain: word errors / missing words / endings | Openers: word errors / missing words / endings |
+| --- | ---: | ---: |
+| Upstream | 1.65% / 84 / 1 | 4.34% / 223 / 6 |
+| Beam 2 | 1.92% / 54 / 0 | 1.87% / 70 / 0 |
+| Beam 4 | 1.04% / 51 / 0 | 0.79% / 41 / 0 |
+| Blank penalty 0.5 | 0.86% / 44 / 0 | 0.77% / 40 / 0 |
+| **Blank penalty 1** | **0.76% / 41 / 0** | **0.56% / 29 / 0** |
+| Blank penalty 2 | 1.60% / 45 / 0 | 2.22% / 26 / 0 |
+
+Penalty 1 improved 84 recordings and made 2 worse. At 2, errors rise again. No variant wrote a word for 20 clips of silence, noise, tones and clicks. The speed comparison was inconclusive: identical runs differed by up to five times on this machine. Persian and real speech were not measured.
+
+Fast mode uses the same pass. With `parallel_bench` on 42 of these sentences joined in one 199 s file (voice Daniel, English, one worker, two runs each), edits against the 555-word reference fell from 45 to 3 in Fast mode and from 15 or 16 to 2 in the normal mode.

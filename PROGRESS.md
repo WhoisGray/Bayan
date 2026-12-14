@@ -232,3 +232,11 @@ Merged pull request 1 onto current `main` and changed it as follows; the section
 Tested: 111 frontend tests and the production build; desktop crate 63 passed, 3 ignored; asr-native 11 unit tests (silence cuts, no silence, sample-exact tiling, ordering, time shift, cancellation with an endless source, invalid samples), and its model-backed worker, stream and lifecycle tests. The benchmark in `docs/performance-qa.md` ran the real model on synthetic English and on the CC0 ManaTTS Persian sample (50 real clips by one speaker, joined): 5.8 to 7.7 times as fast, with 0.9 to 3.3% of words different from the normal mode. The Settings panel and Files view were checked in a browser in Persian (RTL) and English.
 
 Not tested: noisy or conversational recordings with the new splitter, a transcription with Fast mode in the desktop window (including Cancel and the native dialog), long files, and Windows and Linux.
+
+## 2026-12-14: lost sentence endings
+
+The final pass could drop everything after a short opener although the live text had it. Cause: the greedy full-context decoder stays on "blank" after the opener, the shorter result replaces the earlier text, and a late full stop keeps the engine's own rescue from running. Added `patches/tinyasr-blank-penalty.patch` (blank penalty 1.0 in that pass only), applied after the submodule checkout in both READMEs and both workflows; `asr-native` refuses to compile without it.
+
+Tested on macOS: the new opt-in test passes with the patch and fails with the penalty set to 0 ("Yes, please." only); the patch applies to a clean checkout with LF and with CRLF line endings; 111 frontend tests and the production build; asr-native 11 unit tests plus its model-backed lifecycle and two-channel tests; desktop crate 63 passed, 3 ignored. The accuracy comparison is in `docs/performance-qa.md`.
+
+Not tested: Persian, real or noisy speech, the desktop window, speed, the workflows themselves, and Windows and Linux builds.
