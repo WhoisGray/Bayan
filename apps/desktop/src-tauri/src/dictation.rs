@@ -4,18 +4,26 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tauri::{ipc::{Channel, InvokeResponseBody}, menu::{Menu, MenuItem}, tray::TrayIconBuilder, AppHandle, Manager, WebviewWindow};
+#[cfg(target_os = "macos")]
+use tauri::window::EffectState;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use tauri::window::{Effect, EffectsBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 mod insert;
-use insert::Outcome;
+use insert::{Outcome, Typist};
 
 const INDICATOR: &str = "dictation";
+/// Indicator size in logical pixels.
+const WIDTH: f64 = 440.;
+const HEIGHT: f64 = 64.;
 const TRAY: &str = "dictation";
 const MAX_RECORDING: Duration = Duration::from_secs(5 * 60);
 /// How long the main window gets to apply Smart Text and the dictionary.
 const MAX_FORMATTING: Duration = Duration::from_secs(3);
 const MESSAGE_TIME: Duration = Duration::from_secs(5);
 const MAX_TEXT: usize = 256 * 1024;
+const MAX_PREVIEW: usize = 160;
 #[cfg(target_os = "macos")]
 const DEFAULT_SHORTCUT: &str = "Control+Shift+Space";
 #[cfg(not(target_os = "macos"))]
@@ -29,7 +37,7 @@ enum Mode { Hold, Toggle }
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings { enabled: bool, shortcut: String, mode: Mode, save_history: bool }
 impl Default for Settings {
-    fn default() -> Self { Self { enabled: false, shortcut: DEFAULT_SHORTCUT.into(), mode: Mode::Hold, save_history: false } }
+    fn default() -> Self { Self { enabled: false, shortcut: DEFAULT_SHORTCUT.into(), mode: Mode::Toggle, save_history: false } }
 }
 
 fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
@@ -82,7 +90,7 @@ struct Inner {
     main: Option<Channel<Value>>, indicator: Option<Channel<Value>>, labels: Option<Labels>, locale: String,
     /// What the indicator shows. `notice` tells a delayed hide whether something newer is on screen.
     shown: Value, notice: u64,
-    run: u64, reply: Option<(u64, mpsc::SyncSender<String>)>,
+    request: u64, reply: Option<(u64, mpsc::SyncSender<String>)>,
     shortcut_ready: bool, tray: bool,
 }
 #[derive(Default)]
@@ -136,9 +144,8 @@ fn input(app: &AppHandle, input: Input) {
         Some(Action::Start) => match crate::begin(&app.state::<Controller>(), "auto") {
             Ok(stop) => {
                 inner.stop = Some(stop.clone());
-                inner.run += 1;
-                let (app, run) = (app.clone(), inner.run);
-                thread::spawn(move || session(&app, run, &stop));
+                let app = app.clone();
+                thread::spawn(move || session(&app, &stop));
             }
             Err(_) => {
                 inner.machine.phase = Phase::Idle;
@@ -197,8 +204,14 @@ fn tray(app: &AppHandle, labels: &Labels) -> tauri::Result<()> {
 }
 fn build_indicator(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = tauri::WebviewWindowBuilder::new(app, INDICATOR, tauri::WebviewUrl::App("index.html".into()))
-        .title("Bayan · Dictation").inner_size(340., 60.).resizable(false).decorations(false).skip_taskbar(true)
-        .always_on_top(true).visible_on_all_workspaces(true).focused(false).focusable(false).visible(false).build()?;
+        .title("Bayan · Dictation").inner_size(WIDTH, HEIGHT).resizable(false).decorations(false).skip_taskbar(true)
+        .always_on_top(true).visible_on_all_workspaces(true).focused(false).focusable(false).visible(false);
+    // The system draws the glass behind the page. Linux has no common blur, so the page draws a solid background there.
+    #[cfg(target_os = "macos")]
+    let window = window.transparent(true).effects(EffectsBuilder::new().effect(Effect::HudWindow).state(EffectState::Active).radius(HEIGHT / 2.).build());
+    #[cfg(target_os = "windows")]
+    let window = window.transparent(true).effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
+    let window = window.build()?;
     // Clicks go to the window below, so the indicator cannot take focus from the target either.
     let _ = window.set_ignore_cursor_events(true);
     Ok(window)
@@ -210,7 +223,7 @@ fn show(app: &AppHandle, code: &str) -> u64 {
     let notice = {
         let mut inner = state.lock();
         inner.notice += 1;
-        inner.shown = json!({"code": code, "locale": inner.locale});
+        inner.shown = json!({"code": code, "locale": inner.locale, "os": std::env::consts::OS});
         if let Some(channel) = &inner.indicator { let _ = channel.send(inner.shown.clone()); }
         inner.notice
     };
@@ -218,13 +231,28 @@ fn show(app: &AppHandle, code: &str) -> u64 {
         let monitor = app.cursor_position().ok().and_then(|at| app.monitor_from_point(at.x, at.y).ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
         if let Some(monitor) = monitor {
             let (area, scale) = (monitor.work_area(), monitor.scale_factor());
-            let x = area.position.x + (area.size.width as i32 - (340. * scale) as i32) / 2;
-            let y = area.position.y + area.size.height as i32 - (100. * scale) as i32;
+            let x = area.position.x + (area.size.width as i32 - (WIDTH * scale) as i32) / 2;
+            let y = area.position.y + area.size.height as i32 - ((HEIGHT + 40.) * scale) as i32;
             let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
         }
         let _ = window.show();
     }
     notice
+}
+/// Sends the sound level or the words being recognized. Unlike `show`, it keeps the state on screen.
+fn update(app: &AppHandle, change: Value) {
+    if let Some(channel) = &app.state::<Dictation>().lock().indicator { let _ = channel.send(change); }
+}
+/// Loudness from 0 (silence or room noise) to 1 (a loud voice).
+fn level(samples: &[f32]) -> f32 {
+    let power = samples.iter().filter(|sample| sample.is_finite()).map(|sample| sample * sample).sum::<f32>() / samples.len().max(1) as f32;
+    ((10. * power.max(1e-9).log10() + 52.) / 36.).clamp(0., 1.)
+}
+/// The end of the words that may still change, for the indicator.
+fn preview(event: &Value) -> String {
+    let text = clean(&raw_text(&[event["open"].clone(), event["tail"].clone()]));
+    let skip = text.chars().count().saturating_sub(MAX_PREVIEW);
+    text.chars().skip(skip).collect()
 }
 fn hide(app: &AppHandle, notice: u64) {
     if app.state::<Dictation>().lock().notice != notice { return; }
@@ -239,8 +267,8 @@ fn message(app: &AppHandle, code: &str) {
 
 // ---- One dictation
 
-/// Records until `stop` and returns the committed word groups, with an error if it ended early.
-fn record(app: &AppHandle, stop: &AtomicBool) -> (Vec<Value>, Result<(), String>) {
+/// Records until `stop`, passing each committed word group to `commits` at once. Returns all groups, with an error if it ended early.
+fn record(app: &AppHandle, stop: &AtomicBool, commits: mpsc::Sender<Value>) -> (Vec<Value>, Result<(), String>) {
     let controller = app.state::<Controller>();
     let groups = Arc::new(Mutex::new(Vec::new()));
     let (collected, handle) = (groups.clone(), app.clone());
@@ -249,8 +277,11 @@ fn record(app: &AppHandle, stop: &AtomicBool) -> (Vec<Value>, Result<(), String>
         let InvokeResponseBody::Json(body) = body else { return Ok(()) };
         let mut message: Value = serde_json::from_str(&body)?;
         if message["payload"]["state"] == "recording" { show(&handle, "listening"); }
+        if message["payload"]["type"] == "partial" { update(&handle, json!({"text": preview(&message["payload"])})); }
         if message["payload"]["type"] == "commit" {
-            if let Ok(mut groups) = collected.lock() { groups.push(message["payload"]["words"].take()); }
+            let words = message["payload"]["words"].take();
+            let _ = commits.send(words.clone());
+            if let Ok(mut groups) = collected.lock() { groups.push(words); }
         }
         Ok(())
     });
@@ -260,6 +291,7 @@ fn record(app: &AppHandle, stop: &AtomicBool) -> (Vec<Value>, Result<(), String>
         if stop.load(Ordering::Relaxed) { return Ok(()); }
         let started = Instant::now();
         let consume = |samples: Vec<f32>| {
+            update(app, json!({"level": level(&samples)}));
             if started.elapsed() >= MAX_RECORDING { stop.store(true, Ordering::Relaxed); }
             crate::push(worker, &channel, None, samples)
         };
@@ -291,14 +323,15 @@ fn clean(text: &str) -> String {
 }
 
 /// Asks the main window to apply Smart Text and the dictionary, which live there. None when it does not answer.
-fn formatted(app: &AppHandle, run: u64, groups: &[Value]) -> Option<String> {
+fn formatted(app: &AppHandle, groups: &[Value], save_history: bool) -> Option<String> {
     let state = app.state::<Dictation>();
     let receiver = {
         let mut inner = state.lock();
         let (sender, receiver) = mpsc::sync_channel(1);
-        let message = json!({"id": run, "groups": groups, "saveHistory": inner.settings.save_history});
+        inner.request += 1;
+        let message = json!({"id": inner.request, "groups": groups, "saveHistory": save_history});
         inner.main.as_ref()?.send(message).ok()?;
-        inner.reply = Some((run, sender));
+        inner.reply = Some((inner.request, sender));
         receiver
     };
     let text = receiver.recv_timeout(MAX_FORMATTING).ok();
@@ -306,31 +339,53 @@ fn formatted(app: &AppHandle, run: u64, groups: &[Value]) -> Option<String> {
     text
 }
 
-/// Returns the message to show, or None when the text was inserted or nothing was said.
-fn dictate(app: &AppHandle, run: u64, stop: &AtomicBool) -> Option<&'static str> {
-    show(app, "starting");
-    let (groups, result) = record(app, stop);
-    if let Err(error) = &result { eprintln!("Dictation failed: {error}"); }
-    let raw = clean(&raw_text(&groups));
-    if raw.is_empty() { return result.is_err().then_some("failed"); }
-    let formatted = formatted(app, run, &groups);
-    let text = formatted.as_deref().map(clean).unwrap_or(raw);
-    if text.is_empty() { return None; }
-    // Text that is incomplete or unformatted is offered in the clipboard instead of typed unseen.
-    let complete = result.is_ok() && formatted.is_some();
+/// Types each group as it arrives, until `Null`. Also tells whether all of it was formatted.
+fn type_groups(app: &AppHandle, commits: mpsc::Receiver<Value>) -> (Typist, bool) {
     let state = app.state::<Dictation>();
+    let system = || state.system.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (mut typist, mut complete) = (Typist::new(&*system()), true);
+    while let Ok(words @ Value::Array(_)) = commits.recv() {
+        let (join, groups) = (words[0]["join"] == true, [words]);
+        let text = complete.then(|| formatted(app, &groups, false)).flatten();
+        // Unformatted text is offered in the clipboard instead of typed unseen.
+        if text.is_none() { complete = false; typist.stop(); }
+        let text = clean(&text.unwrap_or_else(|| raw_text(&groups)));
+        if !text.is_empty() { typist.add(&mut *system(), &text, join); }
+    }
+    (typist, complete)
+}
+
+/// Returns the message to show, or None when all the text was inserted.
+fn dictate(app: &AppHandle, stop: &AtomicBool) -> Option<&'static str> {
+    show(app, "starting");
+    let (sender, commits) = mpsc::channel();
+    let ((groups, result), typed) = thread::scope(|scope| {
+        let typing = scope.spawn(move || type_groups(app, commits));
+        let recorded = record(app, stop, sender.clone());
+        let _ = sender.send(Value::Null);
+        (recorded, typing.join())
+    });
+    if let Err(error) = &result { eprintln!("Dictation failed: {error}"); }
+    let Ok((typist, formatted_all)) = typed else { return Some("failed") };
+    let state = app.state::<Dictation>();
+    if !groups.is_empty() && formatted_all && state.lock().settings.save_history { formatted(app, &groups, true); }
+    let rest = typist.rest.trim();
+    if rest.is_empty() { return if result.is_err() { Some("failed") } else if typist.typed { None } else { Some("nothing") }; }
+    // Text that is incomplete, unformatted or meant for another window is offered in the clipboard instead.
+    let complete = result.is_ok() && formatted_all && !typist.typed;
     let mut system = state.system.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    match insert::insert(&mut *system, &text, complete) {
+    match insert::insert(&mut *system, rest, complete) {
         Ok(Outcome::Pasted) => None,
         Ok(Outcome::Copied) if result.is_err() => Some("copied_partial"),
-        Ok(Outcome::Copied) if formatted.is_none() => Some("copied_raw"),
+        Ok(Outcome::Copied) if !formatted_all => Some("copied_raw"),
         Ok(Outcome::Copied) if !insert::accessibility(false) => Some("copied_permission"),
+        Ok(Outcome::Copied) if typist.typed => Some("copied_rest"),
         Ok(Outcome::Copied) => Some("copied"),
         Err(_) => Some("clipboard_failed"),
     }
 }
-fn session(app: &AppHandle, run: u64, stop: &AtomicBool) {
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dictate(app, run, stop))).unwrap_or(Some("failed"));
+fn session(app: &AppHandle, stop: &AtomicBool) {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dictate(app, stop))).unwrap_or(Some("failed"));
     let state = app.state::<Dictation>();
     let notice = {
         let mut inner = state.lock();
@@ -482,6 +537,21 @@ mod tests {
         assert_eq!(clean(&raw_text(&groups)), "hello دنیا");
         assert_eq!(clean(" a\r\n\tb\u{0} "), "a\n\tb");
         assert_eq!(clean(&raw_text(&[])), "");
+    }
+
+    #[test]
+    fn level_ignores_room_noise_and_bad_samples() {
+        assert_eq!([&[][..], &[0.; 1600], &[0.001; 1600], &[f32::NAN; 4]].map(level), [0.; 4]);
+        let (quiet, loud) = (level(&[0.02; 1600]), level(&[0.2; 1600]));
+        assert!(0. < quiet && quiet < loud && loud <= 1. && level(&[1.; 1600]) == 1.);
+    }
+    #[test]
+    fn preview_keeps_the_newest_words() {
+        let word = |text: &str| json!([{"text":text,"join":false}]);
+        assert_eq!(preview(&json!({"open":word("سلام"),"tail":word("دنیا")})), "سلام دنیا");
+        let long = preview(&json!({"open":word(&"آ".repeat(500)),"tail":word("end")}));
+        assert!(long.chars().count() == MAX_PREVIEW && long.ends_with("آ end"));
+        assert_eq!(preview(&json!({})), "");
     }
 
     #[test]

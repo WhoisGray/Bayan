@@ -54,6 +54,47 @@ bool bayan_modifiers_down(void) {
     return (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & held) != 0;
 }
 
+// The process whose window has the keyboard, or 0 when it is unknown.
+int bayan_front_app(void) {
+    @autoreleasepool { return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier; }
+}
+
+// Types text as keystrokes that carry the characters themselves, so the keyboard layout does not matter.
+bool bayan_type(const char *bytes, size_t length) {
+    @autoreleasepool {
+        NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+        if (!text) return false;
+        CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
+        bool ok = true;
+        for (NSUInteger start = 0, end; ok && start < text.length; start = end) {
+            // One event carries at most 20 UTF-16 units; a letter and its marks stay together.
+            end = MIN(start + 20, text.length);
+            if (end < text.length) {
+                NSUInteger whole = [text rangeOfComposedCharacterSequenceAtIndex:end].location;
+                if (whole > start) end = whole;
+            }
+            unichar part[20];
+            [text getCharacters:part range:NSMakeRange(start, end - start)];
+            CGEventRef down = CGEventCreateKeyboardEvent(source, 0, true), up = CGEventCreateKeyboardEvent(source, 0, false);
+            ok = down && up;
+            if (ok) {
+                CGEventKeyboardSetUnicodeString(down, end - start, part);
+                CGEventKeyboardSetUnicodeString(up, end - start, part);
+                // The shortcut may still be held, which would turn the text into other shortcuts.
+                CGEventSetFlags(down, 0);
+                CGEventSetFlags(up, 0);
+                CGEventPost(kCGHIDEventTap, down);
+                CGEventPost(kCGHIDEventTap, up);
+                usleep(4000);
+            }
+            if (down) CFRelease(down);
+            if (up) CFRelease(up);
+        }
+        if (source) CFRelease(source);
+        return ok;
+    }
+}
+
 bool bayan_paste(void) {
     const CGKeyCode v = 9; // kVK_ANSI_V: a key position, so it also works on a Persian layout.
     CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);

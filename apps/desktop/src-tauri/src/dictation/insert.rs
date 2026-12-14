@@ -1,4 +1,5 @@
-//! Puts text into the focused input through the clipboard, then gives the old clipboard back.
+//! Types text into the focused input while the user speaks. Where that is not possible, pastes it through the
+//! clipboard at the end and gives the old clipboard back.
 use std::{thread, time::Duration};
 
 /// How long the target application gets to read the clipboard after the paste keystroke.
@@ -15,9 +16,31 @@ pub trait Desktop {
     /// `temporary` text will be replaced again shortly.
     fn set_text(&mut self, text: &str, temporary: bool) -> Result<(), String>;
     fn paste(&mut self) -> Result<(), String>;
+    /// The application or window with the keyboard. None where it cannot be known, so nothing is typed live.
+    fn target(&self) -> Option<i64>;
+    fn type_text(&mut self, text: &str) -> Result<(), String>;
     fn settle(&self) { thread::sleep(PASTE_SETTLE) }
     /// Must leave the clipboard alone when something else changed it after `set_text`.
     fn restore(&mut self, saved: Self::Saved);
+}
+
+/// Types each piece into the application that was in front at the start. After the first piece that cannot be
+/// typed there, everything is kept in `rest`, so no text lands in another application or out of order.
+pub struct Typist { target: Option<i64>, pub typed: bool, pub rest: String }
+impl Typist {
+    pub fn new<D: Desktop>(desktop: &D) -> Self {
+        Self { target: if desktop.can_paste() { desktop.target() } else { None }, typed: false, rest: String::new() }
+    }
+    pub fn stop(&mut self) { self.target = None; }
+    /// `join` continues the previous word.
+    pub fn add<D: Desktop>(&mut self, desktop: &mut D, text: &str, join: bool) {
+        let space = if join || !(self.typed || !self.rest.is_empty()) { "" } else { " " };
+        // A line break could submit a form, and a tab could move to another field.
+        let text = format!("{space}{}", text.replace(['\n', '\t'], " "));
+        if self.target.is_some() && desktop.target() == self.target && desktop.type_text(&text).is_ok() { self.typed = true; return; }
+        self.stop();
+        self.rest.push_str(&text);
+    }
 }
 
 /// The text is either pasted with the old clipboard restored, or left in the clipboard.
@@ -45,6 +68,8 @@ mod system {
         fn bayan_clipboard_restore(saved: *mut c_void, expected: c_long, write: bool);
         fn bayan_modifiers_down() -> bool;
         fn bayan_paste() -> bool;
+        fn bayan_front_app() -> i32;
+        fn bayan_type(bytes: *const c_char, length: usize) -> bool;
     }
 
     pub fn accessibility(prompt: bool) -> bool { unsafe { bayan_accessibility_trusted(prompt) } }
@@ -71,6 +96,10 @@ mod system {
                 thread::sleep(Duration::from_millis(15));
             }
             if unsafe { bayan_paste() } { Ok(()) } else { Err("Could not send the paste keystroke".into()) }
+        }
+        fn target(&self) -> Option<i64> { Some(unsafe { bayan_front_app() }).filter(|id| *id > 0).map(i64::from) }
+        fn type_text(&mut self, text: &str) -> Result<(), String> {
+            if unsafe { bayan_type(text.as_ptr().cast(), text.len()) } { Ok(()) } else { Err("Could not type the text".into()) }
         }
         fn restore(&mut self, mut saved: Saved) {
             let items = std::mem::replace(&mut saved.0, std::ptr::null_mut());
@@ -135,6 +164,21 @@ mod system {
             let released = keyboard.key(Key::Control, Release);
             pressed.and(released).map_err(|e| e.to_string())
         }
+        #[cfg(target_os = "windows")]
+        fn target(&self) -> Option<i64> {
+            #[link(name = "user32")]
+            extern "system" { fn GetForegroundWindow() -> isize; }
+            Some(unsafe { GetForegroundWindow() } as i64).filter(|window| *window != 0)
+        }
+        // shortcut: Linux still inserts everything at the end, read _NET_ACTIVE_WINDOW on X11 to type live there.
+        #[cfg(not(target_os = "windows"))]
+        fn target(&self) -> Option<i64> { None }
+        fn type_text(&mut self, text: &str) -> Result<(), String> {
+            let mut keyboard = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+            // Keys still held from the shortcut would turn the text into other shortcuts.
+            for key in [Key::Shift, Key::Alt, Key::Meta, Key::Control] { keyboard.key(key, Release).map_err(|e| e.to_string())?; }
+            keyboard.text(text).map_err(|e| e.to_string())
+        }
         fn restore(&mut self, saved: Saved) {
             let text = std::mem::take(&mut self.text);
             let Ok(clipboard) = self.clipboard() else { return };
@@ -155,8 +199,8 @@ pub use system::{accessibility, System};
 mod tests {
     use super::*;
 
-    struct Fake { clipboard: String, trusted: bool, save_fails: bool, set_fails: usize, paste_fails: bool, copied_meanwhile: Option<&'static str>, pasted: Vec<String>, ours: String }
-    fn fake() -> Fake { Fake { clipboard: "old".into(), trusted: true, save_fails: false, set_fails: 0, paste_fails: false, copied_meanwhile: None, pasted: vec![], ours: String::new() } }
+    struct Fake { clipboard: String, trusted: bool, save_fails: bool, set_fails: usize, paste_fails: bool, copied_meanwhile: Option<&'static str>, pasted: Vec<String>, ours: String, front: Option<i64>, written: String }
+    fn fake() -> Fake { Fake { clipboard: "old".into(), trusted: true, save_fails: false, set_fails: 0, paste_fails: false, copied_meanwhile: None, pasted: vec![], ours: String::new(), front: Some(1), written: String::new() } }
     impl Desktop for Fake {
         type Saved = String;
         fn can_paste(&self) -> bool { self.trusted }
@@ -171,8 +215,34 @@ mod tests {
             if let Some(text) = self.copied_meanwhile { self.clipboard = text.into(); }
             Ok(())
         }
+        fn target(&self) -> Option<i64> { self.front }
+        fn type_text(&mut self, text: &str) -> Result<(), String> { self.written.push_str(text); Ok(()) }
         fn settle(&self) {}
         fn restore(&mut self, saved: String) { if self.clipboard == self.ours { self.clipboard = saved; } }
+    }
+
+    #[test]
+    fn types_each_piece_until_the_target_changes() {
+        let mut desktop = fake();
+        let mut typist = Typist::new(&desktop);
+        for (text, join) in [("Hello,\nthis", false), ("is live.", false), ("ly", true)] { typist.add(&mut desktop, text, join); }
+        assert_eq!((desktop.written.as_str(), typist.rest.as_str(), typist.typed), ("Hello, this is live.ly", "", true));
+        desktop.front = Some(2);
+        typist.add(&mut desktop, "private", false);
+        // Coming back does not resume, because the kept part would be missing from the middle.
+        desktop.front = Some(1);
+        typist.add(&mut desktop, "words", false);
+        assert_eq!((desktop.written.as_str(), typist.rest.trim()), ("Hello, this is live.ly", "private words"));
+    }
+
+    #[test]
+    fn keeps_everything_when_it_cannot_type_live() {
+        for desktop in [Fake { trusted: false, ..fake() }, Fake { front: None, ..fake() }] {
+            let mut desktop = desktop;
+            let mut typist = Typist::new(&desktop);
+            for text in ["one", "two"] { typist.add(&mut desktop, text, false); }
+            assert_eq!((desktop.written.as_str(), typist.rest.as_str(), typist.typed), ("", "one two", false));
+        }
     }
 
     #[test]
@@ -226,6 +296,17 @@ mod tests {
     }
 
     /// Types into whichever input has focus, so it only runs on request with a test document in front.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn real_typing_into_the_focused_input() {
+        let mut system = System::default();
+        let mut typist = Typist::new(&system);
+        for text in ["سلام، این یک آزمایش است.", "Bayan types while you speak, 👩‍👩‍👧 too."] { typist.add(&mut system, text, false); }
+        assert!(typist.typed && typist.rest.is_empty(), "the test runner needs the Accessibility permission");
+    }
+
+    /// Pastes into whichever input has focus, so it only runs on request with a test document in front.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore]
