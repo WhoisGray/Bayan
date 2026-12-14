@@ -177,6 +177,30 @@ fn runtime_info(window: tauri::WebviewWindow) -> Result<RuntimeInfo, String> {
         logical_cores: thread::available_parallelism().map(|n| n.get()).unwrap_or(1), engine_ready: true })
 }
 
+/// Hides the main window; Bayan stays reachable from the tray icon.
+fn hide_main(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.hide();
+    // As when closing quits: no other recording goes on behind a hidden window.
+    if !app.state::<dictation::Dictation>().is_active() {
+        if let Some(stop) = app.state::<Controller>().active.lock().ok().and_then(|active| active.clone()) { stop.store(true, Ordering::Relaxed); }
+    }
+}
+/// The answer to a close request: quit, or keep running behind the tray icon.
+#[tauri::command]
+fn close_main(window: tauri::WebviewWindow, app: AppHandle, quit: bool) -> Result<(), String> {
+    authorize_command(window.label(), CommandWindow::Main)?;
+    if quit { app.exit(0) } else { hide_main(&app) }
+    Ok(())
+}
+/// Opens the fixed release page in the system browser; the page itself never supplies a URL.
+#[tauri::command]
+fn open_releases(window: tauri::WebviewWindow) -> Result<(), String> {
+    authorize_command(window.label(), CommandWindow::Main)?;
+    let opener = if cfg!(target_os = "macos") { "/usr/bin/open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener).arg("https://github.com/WhoisGray/Bayan/releases/latest").spawn().map(drop).map_err(|_| "open_failed".to_string())
+}
+
 /// `code` is a stable identifier the interface localizes; `message` is an English
 /// fallback and carries the raw detail for errors.
 fn status(channel: &Channel<Value>, state: &str, code: &str, message: &str) {
@@ -581,18 +605,16 @@ fn main() {
                 let state = window.state::<dictation::Dictation>();
                 if state.keeps_running() {
                     api.prevent_close();
-                    let _ = window.hide();
-                    // As when closing quits: no other recording goes on behind a hidden window.
-                    if !state.is_active() {
-                        if let Some(stop) = window.state::<Controller>().active.lock().ok().and_then(|active| active.clone()) { stop.store(true, Ordering::Relaxed); }
-                    }
+                    // The page asks the user, or applies the saved choice, and answers with `close_main`.
+                    // shortcut: a page that stopped answering only hides; Quit is in the tray menu.
+                    if !state.ask_close() { hide_main(window.app_handle()); }
                 }
             }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file, set_noise_reduction,
+        .invoke_handler(tauri::generate_handler![runtime_info, close_main, open_releases, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file, set_noise_reduction,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
             history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
             dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch,
@@ -607,6 +629,15 @@ fn main() {
 #[cfg(test)]
 mod authorization_tests {
     use super::*;
+
+    #[test]
+    fn window_commands_check_their_window() {
+        let source = include_str!("main.rs");
+        for name in ["fn close_main(", "fn open_releases("] {
+            let body = source.split(name).nth(1).unwrap();
+            assert!(body.lines().nth(1).unwrap().trim().starts_with("authorize_command(window.label(), CommandWindow::Main)"), "{name}");
+        }
+    }
 
     fn fake_worker(alive: bool) -> Worker {
         let (commands, command_rx) = std::sync::mpsc::sync_channel(8);

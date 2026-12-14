@@ -3,12 +3,13 @@ import { dictationText } from './dictation-text'
 import { saveDictation } from './history'
 import { t, type Key } from './i18n'
 import { reactive, subscribe } from './react-store'
-import { dictionaryEntries, isDesktop, settings } from './store'
+import { closeRequested, dictionaryEntries, isDesktop, settings } from './store'
 import type { RawWord } from '../../../packages/transcript-utils/index.ts'
 
 export type DictationSettings = { enabled: boolean; shortcut: string; mode: 'hold' | 'toggle'; saveHistory: boolean }
 type Status = DictationSettings & { shortcutReady: boolean; accessibility: boolean; wayland: boolean }
 type Request = { id: number; groups: RawWord[][]; saveHistory: boolean }
+type CloseRequest = { close: true }
 
 export const dictation = reactive<Status & { loaded: boolean }>({ loaded: false, enabled: false, shortcut: '', mode: 'toggle', saveHistory: false, shortcutReady: false, accessibility: true, wayland: false })
 export function dictationErrorKey(error: unknown): Key {
@@ -28,9 +29,12 @@ let connectedLocale = ''
 async function connect() {
   if (!isDesktop || connectedLocale === settings.locale) return
   const locale = connectedLocale = settings.locale
-  const channel = new Channel<Request>()
+  const channel = new Channel<Request | CloseRequest>()
   // Rust falls back to the plain text when no answer arrives.
-  channel.onmessage = request => { answer(request).catch(() => console.error('Dictation could not be completed')) }
+  channel.onmessage = request => {
+    if ('close' in request) void closeRequested().catch(() => console.error('Bayan could not close'))
+    else answer(request).catch(() => console.error('Dictation could not be completed'))
+  }
   try {
     const status = await invoke<Status>('dictation_connect', { locale, channel, labels: { open: t('tray_open'), toggle: t('tray_toggle'), quit: t('tray_quit') } })
     Object.assign(dictation, status, { loaded: true })

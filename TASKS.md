@@ -1,5 +1,7 @@
 # Tasks
 
+Bayan v0.5.0 (2026-12-14): REVIEW. Close preference, always-available tray access and fixed releases link pass `npm test` (113), `npm run build` and desktop `cargo test --locked` (68 passed, 4 ignored). Still open: verify close choices and tray behavior in the native app, then check Windows and Linux builds and runtime behavior. No local release bundle was built.
+
 README front page (2026-12-14): REVIEW, on `feat/readme`, not pushed. Still open: look at both pages on GitHub after pushing (badges, collapsible sections, Persian heading links, download links); record a short demo GIF and replace the marked comment; replace the README screenshots.
 
 Noise reduction before recognition (2026-12-14): REVIEW, experimental and off by default. The denoiser, the worker switch, the Fast mode path, the setting and the command pass automated tests. The only recognition measurement, synthetic English with white noise, showed no gain. Still open: measure real noisy recordings and microphone speech in Persian and English, with and without it, before recommending it or changing the default; run it in the desktop app in live, meeting, dictation and both file modes; measure the added processing time; check Windows and Linux.

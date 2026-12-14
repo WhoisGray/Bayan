@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { t } from '../i18n'
@@ -88,7 +89,8 @@ export default function DesktopUpdate({ showControls }: { showControls: boolean 
     available: t('update_available'), downloading: t('update_downloading'), ready: t('update_ready'),
     installing: t('update_installing'), installed: t('update_installed'), failed: t('update_failed'),
   }[phase]
-  if (!supported || (!showControls && !['available', 'downloading', 'ready', 'installing', 'installed'].includes(phase))) return null
+  // Linux has no in-app update; About still offers the release page there.
+  if (!runtime.value || (!supported && !showControls) || (!showControls && !['available', 'downloading', 'ready', 'installing', 'installed'].includes(phase))) return null
 
   return <section className="panel pad desktop-update" aria-label={t('update_check')}>
     <div role="status">
@@ -98,6 +100,7 @@ export default function DesktopUpdate({ showControls }: { showControls: boolean 
     {phase === 'available' && <button className="ghost" onClick={download}>{t('update_download')}</button>}
     {phase === 'ready' && <button className="ghost" disabled={active.value} onClick={install}>{t('update_install')}</button>}
     {phase === 'installed' && <button className="ghost" disabled={active.value} onClick={restart}>{t('update_restart')}</button>}
-    {showControls && ['idle', 'current', 'failed'].includes(phase) && <button className="ghost" onClick={checkForUpdate}>{t('update_check')}</button>}
+    {showControls && supported && ['idle', 'current', 'failed'].includes(phase) && <button className="ghost" onClick={checkForUpdate}>{t('update_check')}</button>}
+    {(showControls || phase === 'available') && <button className="ghost" onClick={() => { invoke('open_releases').catch(() => setPhase('failed')) }}>{t('update_github')}</button>}
   </section>
 }

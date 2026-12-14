@@ -24,5 +24,5 @@ test('questions use the app dialog, not window.confirm or a system pop-up', asyn
   assert.doesNotMatch(await readFile(new URL('../src-tauri/src/main.rs', root), 'utf8'), /MessageDialog/)
   const app = await readFile(new URL('App.tsx', root), 'utf8')
   const actions = app.slice(app.indexOf('<Dialog open={question.open}'))
-  assert.ok(actions.indexOf("{t('cancel')}") < actions.indexOf("{t('ok')}"), 'Cancel comes first, so it gets the initial focus')
+  assert.ok(actions.indexOf("t('cancel')}") < actions.indexOf("t('ok')}"), 'Cancel comes first, so it gets the initial focus')
 })

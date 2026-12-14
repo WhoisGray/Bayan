@@ -66,7 +66,7 @@ export const persianFonts: { id: PersianFontId; label: { fa: string; en: string 
   { id: 'naskh', label: { fa: 'نسخ (Noto Naskh Arabic)', en: 'Noto Naskh Arabic' }, family: 'Noto Naskh Arabic' },
 ]
 
-type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits']; fastFiles: boolean; fastWorkers: number; noiseReduction: boolean }
+type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits']; fastFiles: boolean; fastWorkers: number; noiseReduction: boolean; onClose: 'ask' | 'background' | 'quit' }
 /** Fast mode always has a worker count; the native side also limits it to the processor cores. */
 const MAX_FAST_WORKERS = 64
 const STORAGE_KEY = 'sttban.settings.v1'
@@ -74,7 +74,7 @@ const STORAGE_KEY = 'sttban.settings.v1'
 function loadSettings(): Settings {
   const defaults: Settings = {
     locale: typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fa') ? 'fa' : 'en',
-    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve', fastFiles: true, fastWorkers: 4, noiseReduction: false,
+    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve', fastFiles: true, fastWorkers: 4, noiseReduction: false, onClose: 'ask',
   }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
@@ -91,6 +91,7 @@ function loadSettings(): Settings {
       fastFiles: typeof saved.fastFiles === 'boolean' ? saved.fastFiles : defaults.fastFiles,
       fastWorkers: Number.isInteger(saved.fastWorkers) && saved.fastWorkers >= 1 && saved.fastWorkers <= MAX_FAST_WORKERS ? saved.fastWorkers : defaults.fastWorkers,
       noiseReduction: typeof saved.noiseReduction === 'boolean' ? saved.noiseReduction : defaults.noiseReduction,
+      onClose: ['ask', 'background', 'quit'].includes(saved.onClose) ? saved.onClose : defaults.onClose,
     }
   } catch { return defaults }
 }
@@ -443,23 +444,29 @@ export function handleEvent(event: AsrEvent, speaker?: number) {
   else if (event.type === 'language') currentLanguage.value = event.lang
 }
 
-export const question = reactive({ open: false, title: '', message: '' })
+export const question = reactive({ open: false, title: '', message: '', yes: '', no: '' })
 let resolveQuestion = (_yes: boolean) => {}
 /**
  * Asks in the app's own dialog (App.tsx). `window.confirm` answers false at once in the macOS webview,
  * and the system pop-up reported OK for a cancelled question. The app keeps running while the question
  * is open, so callers check `active` again after the answer.
  */
-export function ask(title: string, message: string): Promise<boolean> {
+export function ask(title: string, message: string, yes = '', no = ''): Promise<boolean> {
   answerQuestion(false)
   return new Promise(resolve => {
     resolveQuestion = resolve
-    Object.assign(question, { open: true, title, message })
+    Object.assign(question, { open: true, title, message, yes, no })
   })
 }
 export function answerQuestion(yes: boolean) {
   question.open = false
   resolveQuestion(yes)
+}
+
+/** The window's close button: quit, or keep running behind the menu-bar or tray icon. Escape keeps it running. */
+export async function closeRequested() {
+  const quit = settings.onClose === 'ask' ? await ask(t('close_title'), t('close_body'), t('tray_quit'), t('close_background')) : settings.onClose === 'quit'
+  await invoke('close_main', { quit })
 }
 
 /** Clears the transcript on screen after the user agrees. */

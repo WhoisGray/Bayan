@@ -1,12 +1,15 @@
 name: Desktop packages
 on:
   workflow_dispatch:
+  # Packages are built for tags and on request; the Checks workflow covers every push to main.
   push:
-    branches: [main]
     tags: ['v*']
 
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   package:
@@ -37,12 +40,16 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri
+          # Tag runs can only read a cache saved from main, so manual runs on main are what fill it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
       - run: npm ci
-      - run: npm test
-      - run: cargo test --locked --manifest-path crates/asr-native/Cargo.toml
       - run: npm run tauri -- build --bundles ${{ matrix.bundle }}
         env:
           # Without this Tauri skips the Finder step on CI and the disk image opens with no background or layout.

@@ -112,6 +112,8 @@ impl Dictation {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> { self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
     /// True when Bayan can be reached from the tray, so closing the main window may hide it.
     pub fn keeps_running(&self) -> bool { self.lock().tray }
+    /// Asks the main window what closing should do. False when it cannot be asked.
+    pub fn ask_close(&self) -> bool { self.lock().main.as_ref().is_some_and(|main| main.send(json!({"close": true})).is_ok()) }
     /// True while a dictation owns the active session.
     pub fn is_active(&self) -> bool { self.lock().stop.is_some() }
 }
@@ -168,8 +170,10 @@ fn apply(app: &AppHandle) {
     let (settings, labels) = { let inner = state.lock(); (inner.settings.clone(), inner.labels.clone()) };
     let _ = app.global_shortcut().unregister_all();
     let shortcut = settings.enabled && parse_shortcut(&settings.shortcut).is_ok_and(|shortcut| app.global_shortcut().register(shortcut).is_ok());
-    let tray = match labels.filter(|_| settings.enabled) {
-        Some(labels) => on_main(app, move |app| tray(app, &labels).is_ok()),
+    // The tray icon exists whenever its labels are known, so a closed window can always be reopened.
+    let dictating = settings.enabled;
+    let tray = match labels {
+        Some(labels) => on_main(app, move |app| tray(app, &labels, dictating).is_ok()),
         None => { on_main(app, |app| { app.remove_tray_by_id(TRAY); true }); false }
     };
     if settings.enabled {
@@ -189,9 +193,10 @@ fn on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) -> bool + Send + 'stat
     let run = move || { let _ = sender.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&handle))).unwrap_or(false)); };
     app.run_on_main_thread(run).is_ok() && receiver.recv_timeout(Duration::from_secs(10)).unwrap_or(false)
 }
-fn tray(app: &AppHandle, labels: &Labels) -> tauri::Result<()> {
+fn tray(app: &AppHandle, labels: &Labels, dictating: bool) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(app, &[&item("open", &labels.open)?, &item("toggle", &labels.toggle)?, &item("quit", &labels.quit)?])?;
+    let (open, toggle, quit) = (item("open", &labels.open)?, item("toggle", &labels.toggle)?, item("quit", &labels.quit)?);
+    let menu = if dictating { Menu::with_items(app, &[&open, &toggle, &quit])? } else { Menu::with_items(app, &[&open, &quit])? };
     if let Some(tray) = app.tray_by_id(TRAY) { return tray.set_menu(Some(menu)); }
     let mut builder = TrayIconBuilder::with_id(TRAY).menu(&menu).tooltip("Bayan").on_menu_event(|app, event| match event.id().as_ref() {
         "open" => show_main(app),
