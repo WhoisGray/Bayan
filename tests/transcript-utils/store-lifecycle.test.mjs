@@ -16,10 +16,12 @@ test('pending native registrations are released on stop and restart registers on
   const channels = []
   const commands = []
   const fileWorkers = []
+  const noise = []
   globalThis.__sttbanEventMock = {
     invoke: async (name, args) => {
       commands.push(name)
       if (name === 'transcribe_file') fileWorkers.push(args.workers)
+      if (name === 'set_noise_reduction') noise.push(args.enabled)
       if (name === 'caption_register') {
         calls++
         const entry = { id: args.id, channel: args.channel }
@@ -101,6 +103,13 @@ test('pending native registrations are released on stop and restart registers on
     store.settings.fastFiles = false
     await store.action('transcribe_file')
     assert.deepEqual(fileWorkers, [4, 2, 0], 'zero workers selects the normal mode')
+    const stopNoise = store.syncNoiseReduction()
+    store.settings.fontSize = 20
+    store.settings.noiseReduction = true
+    await Promise.resolve()
+    stopNoise()
+    store.settings.noiseReduction = false
+    assert.deepEqual(noise, [false, true], 'noise reduction is off by default and sent only when it changes')
     channels.at(-1).onmessage({ type: 'status', payload: { state: 'idle', code: 'cancelled' } })
     pickerChannel.onmessage({ type: 'status', payload: { state: 'error', code: 'picker-error' } })
     assert.equal(store.status.value.code, 'picker-error')
