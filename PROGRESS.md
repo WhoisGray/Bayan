@@ -272,3 +272,11 @@ Branch `feat/mac-install`. The Mac download is now a DMG per architecture (`Baya
 Tested on macOS 15: 113 frontend tests and the production build. The background and icon positions were seen in Finder (light appearance) in a hand-made disk image with the same layout and a placeholder app.
 
 Not tested here: the real `tauri build --bundles app,dmg` (this machine has no Rust toolchain), so the image Tauri makes, its ad-hoc signature and the new workflow checks first run on GitHub; the Intel image; Finder's dark appearance (the mid-tone background is meant to keep its white labels readable); opening the downloaded image on a Mac that has never run Bayan, including the Gatekeeper steps as written; an update from 0.3.0 installed from the zip.
+
+## 2026-12-14: README front page
+
+Branch `feat/readme`, documentation only (`README.md`, `README.fa.md`). Both pages now open with the icon, a one-line description, badges (release, downloads, stars, license, platforms), a feature list and a download table with direct links to the latest release files; the long instructions (macOS first open, updating, system audio setup, summaries, speakers, history) are in collapsible sections, and a Contribute section and a request for a star were added. Dictation in any app is now mentioned. The instructions, project status, license and attribution text are unchanged. A comment marks where a short screen recording should go; none exists yet.
+
+Tested: the icon and screenshot paths exist in the repository, and the four download file names match `.github/workflows/desktop-artifacts.yml`.
+
+Not tested: how GitHub renders either page (badges, collapsible sections, the left-to-right code blocks inside the Persian page, and the Persian heading links); that the `releases/latest/download/` links resolve for the current release. `npm test` and the builds were not run, as no code changed.

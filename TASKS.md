@@ -1,5 +1,7 @@
 # Tasks
 
+README front page (2026-12-14): REVIEW, on `feat/readme`, not pushed. Still open: look at both pages on GitHub after pushing (badges, collapsible sections, Persian heading links, download links); record a short demo GIF and replace the marked comment; replace the README screenshots.
+
 Noise reduction before recognition (2026-12-14): REVIEW, experimental and off by default. The denoiser, the worker switch, the Fast mode path, the setting and the command pass automated tests. The only recognition measurement, synthetic English with white noise, showed no gain. Still open: measure real noisy recordings and microphone speech in Persian and English, with and without it, before recommending it or changing the default; run it in the desktop app in live, meeting, dictation and both file modes; measure the added processing time; check Windows and Linux.
 
 Lost sentence endings (2026-12-14): REVIEW. The engine patch in `patches/` fixes the final pass that stopped after a short opener; measured on synthetic English and on clean single-speaker Persian. Still open: compare conversations, microphone speech and noisy recordings before and after; measure the speed on an idle machine; check the fix in the desktop app; offer the patch upstream. When the engine pin changes, check that the patch still applies and is still needed.
