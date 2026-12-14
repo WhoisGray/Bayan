@@ -66,7 +66,7 @@ export const persianFonts: { id: PersianFontId; label: { fa: string; en: string 
   { id: 'naskh', label: { fa: 'نسخ (Noto Naskh Arabic)', en: 'Noto Naskh Arabic' }, family: 'Noto Naskh Arabic' },
 ]
 
-type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits']; fastFiles: boolean; fastWorkers: number }
+type Settings = { glassMode: 'regular' | 'clear'; locale: 'fa' | 'en'; persianFont: PersianFontId; fontSize: number; textVersion: TextVersion; normalizationEnabled: boolean; dictionaryEnabled: boolean; writingMode: NormalizationOptions['mode']; digits: NormalizationOptions['digits']; fastFiles: boolean; fastWorkers: number; noiseReduction: boolean }
 /** Fast mode always has a worker count; the native side also limits it to the processor cores. */
 const MAX_FAST_WORKERS = 64
 const STORAGE_KEY = 'sttban.settings.v1'
@@ -74,7 +74,7 @@ const STORAGE_KEY = 'sttban.settings.v1'
 function loadSettings(): Settings {
   const defaults: Settings = {
     locale: typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fa') ? 'fa' : 'en',
-    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve', fastFiles: true, fastWorkers: 4,
+    glassMode: 'regular', persianFont: 'vazirmatn', fontSize: 18, textVersion: 'edited', normalizationEnabled: true, dictionaryEnabled: true, writingMode: 'general', digits: 'preserve', fastFiles: true, fastWorkers: 4, noiseReduction: false,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
@@ -90,6 +90,7 @@ function loadSettings(): Settings {
       digits: ['preserve', 'persian', 'english'].includes(saved.digits) ? saved.digits : defaults.digits,
       fastFiles: typeof saved.fastFiles === 'boolean' ? saved.fastFiles : defaults.fastFiles,
       fastWorkers: Number.isInteger(saved.fastWorkers) && saved.fastWorkers >= 1 && saved.fastWorkers <= MAX_FAST_WORKERS ? saved.fastWorkers : defaults.fastWorkers,
+      noiseReduction: typeof saved.noiseReduction === 'boolean' ? saved.noiseReduction : defaults.noiseReduction,
     }
   } catch { return defaults }
 }
@@ -136,6 +137,17 @@ subscribe(() => {
 
 export const view = ref<View>('home')
 export const isDesktop = isTauri()
+/** Tells the native side, which keeps this setting because dictation starts there from the shortcut. */
+export function syncNoiseReduction() {
+  let sent: boolean | undefined
+  const send = () => {
+    if (!isDesktop || sent === settings.noiseReduction) return
+    sent = settings.noiseReduction
+    invoke('set_noise_reduction', { enabled: sent }).catch(error => console.error('Noise reduction could not be set:', error))
+  }
+  send()
+  return subscribe(send)
+}
 
 export const language = ref('auto')
 /** Transcribe each channel of a stereo file as one person. */

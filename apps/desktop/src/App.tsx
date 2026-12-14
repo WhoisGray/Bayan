@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Button, Dialog } from 'glisse'
 import { AudioLines, FileAudio2, History as HistoryIcon, House, Info, NotebookPen, SlidersHorizontal } from 'lucide-react'
 import { t, statusMessage, stateLabel, formatNumber } from './i18n'
-import { active, answerQuestion, ffmpeg, question, runtime, settings, start, status, stop, view, type View } from './store'
+import { active, answerQuestion, ffmpeg, question, runtime, settings, start, status, stop, syncNoiseReduction, view, type View } from './store'
 import { loadHistory } from './history'
 import { startDictation } from './dictation'
 import { useStoreRevision } from './react-store'
@@ -46,6 +46,7 @@ export default function App() {
   }, [title])
   useEffect(() => { void start(); void loadHistory(); return stop }, [])
   useEffect(() => startDictation(), [])
+  useEffect(() => syncNoiseReduction(), [])
   useEffect(() => { main.current?.scrollTo(0, 0) }, [selected])
   return <div className="studio-shell" data-glass={settings.glassMode}><aside className="studio-sidebar">
     <div className="brand"><img src={brand} width="46" height="46" alt="" /><div><strong>{t('appName')}</strong><small>{t('tagline')} · <bdi dir="ltr">v{version}</bdi></small></div></div>

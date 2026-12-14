@@ -130,3 +130,58 @@ fn keeps_the_sentence_after_a_short_opener() {
     worker.commands.send(Command::Shutdown).unwrap();
     worker.thread.join().unwrap();
 }
+
+/// Prints the text with and without noise reduction at three noise levels; it is a measurement,
+/// so it only asserts what must always hold: clean speech survives and the word times do not move.
+#[test]
+#[ignore = "requires local models and the macOS voice Daniel"]
+fn noise_reduction_keeps_clean_speech_and_word_times() {
+    const SAID: &str = "The meeting starts at nine tomorrow morning. Please bring the printed report and the budget numbers for the second quarter.";
+    let path = std::env::temp_dir().join(format!("bayan-noise-{}.wav", std::process::id()));
+    let said = std::process::Command::new("say").args(["-v", "Daniel", "--data-format=LEI16@16000", "-o"]).arg(&path).arg(SAID).status().unwrap();
+    assert!(said.success());
+    let mut speech = vec![0.0; 8000];
+    sttban_file_audio::decode_auto(&path, |_| (), |chunk| { speech.extend_from_slice(chunk); Ok(()) }).unwrap();
+    fs::remove_file(&path).unwrap();
+    speech.extend(vec![0.0; 40000]);
+    let expected: Vec<String> = SAID.split_whitespace().map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()).collect();
+
+    let worker = Worker::spawn(std::env::var("TINYASR_TEST_ASR").unwrap().into(), std::env::var("TINYASR_TEST_VAD").unwrap().into(), 2);
+    let recv = || worker.responses.recv_timeout(Duration::from_secs(120)).expect("worker timed out");
+    assert!(matches!(recv(), Response::Ready { .. }));
+    let transcribe = |samples: &[f32], denoise: bool| {
+        worker.commands.send(Command::Denoise(denoise)).unwrap();
+        assert!(matches!(recv(), Response::Selected));
+        worker.commands.send(Command::Start { language: "en".into(), beam: 1 }).unwrap();
+        assert!(matches!(recv(), Response::Started));
+        let mut words = Vec::new();
+        for chunk in samples.chunks(1600) {
+            worker.commands.send(Command::Push(chunk.to_vec())).unwrap();
+            let Response::Events(events) = recv() else { panic!("expected events") };
+            collect_commits(events, &mut words);
+        }
+        worker.commands.send(Command::Finish).unwrap();
+        let Response::Finished(events) = recv() else { panic!("expected the end") };
+        collect_commits(events, &mut words);
+        words
+    };
+    let right = |words: &[Word]| {
+        let heard: Vec<String> = words.iter().map(|word| word.text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()).collect();
+        expected.iter().filter(|word| heard.contains(word)).count()
+    };
+    let mut seed = 0x2545_f491_u32;
+    let mut noise = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; seed as f32 / u32::MAX as f32 * 2.0 - 1.0 };
+    for level in [0.0, 0.02, 0.06, 0.15] {
+        let noisy: Vec<f32> = speech.iter().map(|s| (s + noise() * level).clamp(-1.0, 1.0)).collect();
+        let (plain, cleaned) = (transcribe(&noisy, false), transcribe(&noisy, true));
+        let text = |words: &[Word]| words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ");
+        eprintln!("noise {level}: off {}/{} | on {}/{}\n  off: {}\n  on:  {}", right(&plain), expected.len(), right(&cleaned), expected.len(), text(&plain), text(&cleaned));
+        if level == 0.0 {
+            assert!(right(&cleaned) + 2 >= right(&plain), "clean speech got worse");
+            let (first, last) = (plain.first().unwrap(), plain.last().unwrap());
+            assert!((cleaned.first().unwrap().start - first.start).abs() < 0.2 && (cleaned.last().unwrap().end - last.end).abs() < 0.2, "word times moved");
+        }
+    }
+    worker.commands.send(Command::Shutdown).unwrap();
+    worker.thread.join().unwrap();
+}

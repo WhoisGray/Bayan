@@ -5,6 +5,7 @@ import { useStoreRevision } from '../react-store'
 import AiConnection from '../components/AiConnection'
 import DictationSettings from '../components/DictationSettings'
 import FastFilesSetting from '../components/FastFilesSetting'
+import NoiseReductionSetting from '../components/NoiseReductionSetting'
 import HistorySetting from '../components/HistorySetting'
 import SmartTextSettings from '../components/SmartTextSettings'
 import { exportDictionary, importDictionary } from '../../../../packages/transcript-utils/dictionary.ts'
@@ -58,6 +59,7 @@ export function SettingsReact() {
     </section>
     <DictationSettings />
     <FastFilesSetting />
+    <NoiseReductionSetting />
     <HistorySetting />
     <AiConnection />
     <SmartTextSettings locale={settings.locale} options={{ mode: settings.writingMode, digits: settings.digits, normalizationEnabled: settings.normalizationEnabled, dictionaryEnabled: settings.dictionaryEnabled }} entries={dictionaryEntries.value}

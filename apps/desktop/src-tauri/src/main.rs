@@ -33,7 +33,9 @@ type Audio = Arc<Mutex<SessionAudio>>;
 type SharedWorker = Arc<Mutex<Option<Worker>>>;
 
 #[derive(Default)]
-struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, captions: Mutex<CaptionBridge>, worker: SharedWorker }
+struct Controller { active: Arc<Mutex<Option<Arc<AtomicBool>>>>, audio: Audio, captions: Mutex<CaptionBridge>, worker: SharedWorker,
+    /// Noise reduction before recognition, for the sessions started after it changes.
+    denoise: AtomicBool }
 
 #[derive(Default)]
 struct CaptionBridge { main: Option<(String, Channel<Value>)>, widget: Option<(String, Channel<Value>)>, last_revision: Option<u64>, epoch: u64 }
@@ -222,6 +224,8 @@ fn load_worker(app: &AppHandle) -> Result<Worker, String> {
 fn start_worker<'a>(app: &AppHandle, shared: &SharedWorker, language: &str, streams: usize, held: &'a mut Option<Worker>) -> Result<&'a Worker, String> {
     let pooled = shared.lock().map_err(|_| "Recognition worker unavailable")?.take();
     let worker = held.insert(match pooled { Some(worker) => worker, None => load_worker(app)? });
+    worker.commands.send(Command::Denoise(app.state::<Controller>().denoise.load(Ordering::Relaxed))).map_err(|e| e.to_string())?;
+    if !matches!(response(worker)?, Response::Selected) { return Err("Could not start recognition".into()); }
     for stream in 0..streams {
         select(worker, (streams > 1).then_some(stream))?;
         worker.commands.send(Command::Start { language: language.into(), beam: 1 }).map_err(|e| e.to_string())?;
@@ -382,18 +386,23 @@ fn transcribe_path(app: &AppHandle, channel: &Channel<Value>, path: &Path, langu
 fn transcribe_path_parallel(app: &AppHandle, channel: &Channel<Value>, path: &Path, language: &str, audio: &Audio, stop: &AtomicBool, shared: &SharedWorker, held: &mut Option<Worker>, workers: usize) -> Result<(), String> {
     // One queued piece per worker bounds the memory held for read-ahead.
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Piece>(workers);
+    let denoise = app.state::<Controller>().denoise.load(Ordering::Relaxed);
     let converted = AtomicBool::new(false);
     thread::scope(|scope| {
         let converted = &converted;
         let decoder = scope.spawn(move || {
             let closed = |_| "Transcription cancelled".to_string();
             let mut splitter = Splitter::default();
+            // No stream is opened in Fast mode, so the sound is cleaned here; the kept audio stays as recorded.
+            let mut denoiser = denoise.then(asr_native::Denoiser::default);
             let mut keep = keep_audio(channel, audio, stop);
             let on_backend = |backend| converted.store(backend == sttban_file_audio::Backend::Ffmpeg, Ordering::Relaxed);
             sttban_file_audio::decode_auto(path, on_backend, |samples| {
                 keep(samples)?;
-                splitter.push(samples).into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
+                let cleaned = denoiser.as_mut().map(|denoiser| denoiser.process(samples));
+                splitter.push(cleaned.as_deref().unwrap_or(samples)).into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
             })?;
+            if let Some(denoiser) = denoiser { splitter.push(&denoiser.finish()).into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))?; }
             splitter.finish().into_iter().try_for_each(|piece| sender.send(piece).map_err(closed))
         });
         let recognition: Result<(), String> = (|| {
@@ -489,6 +498,12 @@ fn launch(app: AppHandle, channel: Channel<Value>, active: Arc<Mutex<Option<Arc<
     });
 }
 #[tauri::command]
+fn set_noise_reduction(window: tauri::WebviewWindow, state: State<'_, Controller>, enabled: bool) -> Result<(), String> {
+    authorize_command(window.label(), CommandWindow::Main)?;
+    state.denoise.store(enabled, Ordering::Relaxed);
+    Ok(())
+}
+#[tauri::command]
 fn start_recording(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Controller>, language: String, channel: Channel<Value>) -> Result<(), String> {
     authorize_command(window.label(), CommandWindow::Main)?;
     let stop = begin(&state, &language)?; launch(app, channel, state.active.clone(), state.audio.clone(), state.worker.clone(), stop, language, Source::Microphone, 0); Ok(())
@@ -577,7 +592,7 @@ fn main() {
                 if let Some(overlay) = window.get_webview_window("captions") { let _ = overlay.destroy(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file,
+        .invoke_handler(tauri::generate_handler![runtime_info, ffmpeg_status, save_export, session_audio, caption_register, caption_unregister, caption_publish, caption_use_original, start_system, translate_caption, start_recording, start_meeting, stop_recording, transcribe_file, set_noise_reduction,
             ai::ai_settings, ai::ai_save_provider, ai::ai_save_key, ai::ai_confirm_provider, ai::ai_list_models, ai::ai_test_connection, ai::ai_summarize, ai::ai_cancel,
             history::history_enabled, history::history_set_enabled, history::history_list, history::history_get, history::history_save, history::history_update, history::history_rename, history::history_delete,
             dictation::dictation_connect, dictation::dictation_save, dictation::dictation_status, dictation::dictation_request_accessibility, dictation::dictation_text, dictation::dictation_watch,
