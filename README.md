@@ -44,6 +44,23 @@ Bayan can show who said what. Click a speaker's name on a segment to rename them
 
 Turn on **Settings → Save history** to keep finished transcripts with their word times, edits and summaries. It is off by default. Open **History** to search all transcripts, or to open, rename or delete one. Everything stays on your computer, but the saved text is not encrypted and audio is not saved. Turning history off keeps what is already there.
 
+## Install on macOS
+
+Download the DMG for your Mac from the [releases page](https://github.com/WhoisGray/Bayan/releases): `Bayan-macos-arm64.dmg` for Apple Silicon, `Bayan-macos-x64.dmg` for Intel. Open it and drag Bayan to the Applications folder.
+
+Bayan is not signed with an Apple developer certificate, so macOS may say it cannot be opened or cannot check it for malicious software. To allow it:
+
+1. Try to open Bayan once, then close the warning.
+2. Open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** beside the message about Bayan.
+
+Or run this once in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Bayan.app
+```
+
+Only do this for a copy you downloaded from the releases page; you can compare it with the published SHA-256 checksum.
+
 ## Update Bayan
 
 On macOS and Windows, Bayan checks for updates when it opens. You can also check from **About**. When a new version is available, download it, save any transcript you want to keep, then choose **Install and restart**. On Linux, download and install the new DEB from the releases page.

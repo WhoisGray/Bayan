@@ -32,7 +32,14 @@
     "category": "Productivity",
     "shortDescription": "Local speech transcription",
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "dmg": {
+        "background": "dmg/background.png",
+        "windowSize": { "width": 660, "height": 420 },
+        "appPosition": { "x": 170, "y": 170 },
+        "applicationFolderPosition": { "x": 490, "y": 170 }
+      }
     },
     "resources": {
       "../../../vendor/tinyasr/models/en-fa.tzf.gz": "models/en-fa.tzf.gz",

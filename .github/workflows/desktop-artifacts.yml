@@ -16,10 +16,10 @@ jobs:
         include:
           - runner: macos-15
             platform: macos-arm64
-            bundle: app
+            bundle: app,dmg
           - runner: macos-15-intel
             platform: macos-x64
-            bundle: app
+            bundle: app,dmg
           - runner: windows-2022
             platform: windows-x64
             bundle: nsis
@@ -54,11 +54,16 @@ jobs:
           mkdir -p packages-out
           case "$RUNNER_OS" in
             macOS)
-              name="Bayan-$PLATFORM-unsigned.zip"
+              name="Bayan-$PLATFORM.dmg"
               test -s "$root/macos/Bayan.app/Contents/Resources/icon.icns"
-              codesign --force --sign - "$root/macos/Bayan.app"
               codesign --verify --strict --deep "$root/macos/Bayan.app"
-              ditto -c -k --sequesterRsrc --keepParent "$root/macos/Bayan.app" "packages-out/$name"
+              cp "$root"/dmg/*.dmg "packages-out/$name"
+              # The disk image must hold a signed app, the Applications link and the install background.
+              hdiutil attach -nobrowse -readonly -mountpoint dmg-check "packages-out/$name"
+              codesign --verify --strict --deep dmg-check/Bayan.app
+              test -L dmg-check/Applications
+              test -s dmg-check/.background/background.png
+              hdiutil detach dmg-check
               ;;
             Windows)
               name="Bayan-$PLATFORM-setup.exe"
@@ -109,7 +114,7 @@ jobs:
       - name: Verify release set
         working-directory: packages-out
         run: |
-          for name in Bayan-macos-arm64-unsigned.zip Bayan-macos-x64-unsigned.zip Bayan-windows-x64-setup.exe Bayan-linux-amd64.deb Bayan-macos-arm64.app.tar.gz Bayan-macos-x64.app.tar.gz; do
+          for name in Bayan-macos-arm64.dmg Bayan-macos-x64.dmg Bayan-windows-x64-setup.exe Bayan-linux-amd64.deb Bayan-macos-arm64.app.tar.gz Bayan-macos-x64.app.tar.gz; do
             sha256sum --check "$name.sha256"
           done
       - uses: softprops/action-gh-release@v2
@@ -120,6 +125,8 @@ jobs:
           fail_on_unmatched_files: true
           body: |
             macOS (Apple Silicon and Intel), Windows x64 (NSIS installer), and Debian/Ubuntu amd64 packages. SHA-256 checksums are included. The macOS and Windows builds are not signed with a developer certificate; macOS builds are not notarized.
+
+            Install on macOS: open the DMG and drag Bayan to Applications. If macOS says Bayan cannot be opened, open System Settings → Privacy & Security and choose Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/Bayan.app` once in Terminal.
 
             macOS and Windows can check for signed updates from inside Bayan. Linux DEB updates are installed from this release page.
 
