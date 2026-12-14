@@ -1,3 +1,5 @@
 [submodule "vendor/tinyasr"]
 	path = vendor/tinyasr
 	url = https://github.com/dkaraush/tinyasr.git
+	# The engine patch in patches/ always leaves local edits here; a changed pin is still shown.
+	ignore = dirty
