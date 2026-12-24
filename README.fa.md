@@ -39,24 +39,25 @@
 
 ## دانلود
 
-| سیستم‌عامل | فایل |
-| --- | --- |
-| macOS با تراشهٔ Apple Silicon | [`Bayan-macos-arm64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-arm64.dmg) |
-| macOS با پردازندهٔ Intel | [`Bayan-macos-x64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-x64.dmg) |
-| ویندوز | [`Bayan-windows-x64-setup.exe`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-windows-x64-setup.exe) |
-| لینوکس (دبیان، اوبونتو) | [`Bayan-linux-amd64.deb`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-linux-amd64.deb) |
+[**دریافت آخرین نسخه**](https://github.com/WhoisGray/Bayan/releases/latest) · [نسخه‌های قدیمی‌تر](https://github.com/WhoisGray/Bayan/releases)
 
-همهٔ نسخه‌ها و هش‌های SHA-256 در [صفحهٔ نسخه‌ها](https://github.com/WhoisGray/Bayan/releases) هستند. بیان تا امروز بیشتر روی مک‌های Apple Silicon آزمایش شده است؛ [وضعیت پروژه](#وضعیت-پروژه) را ببینید.
+| رایانهٔ شما | دانلود | راه تشخیص |
+| --- | --- | --- |
+| مک با تراشهٔ Apple Silicon (M1/M2/M3/M4 یا جدیدتر) | [فایل DMG مک ARM64](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-arm64.dmg) | منوی Apple ← **About This Mac** ← **Chip** |
+| مک با پردازندهٔ Intel | [فایل DMG مک Intel](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-x64.dmg) | منوی Apple ← **About This Mac** ← **Processor** |
+| ویندوز x64 | [نصب‌کنندهٔ ویندوز](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-windows-x64-setup.exe) | رایانهٔ ۶۴ بیتی Intel/AMD |
+| دبیان/اوبونتو x64 | [بستهٔ DEB لینوکس](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-linux-amd64.deb) | رایانهٔ ۶۴ بیتی Intel/AMD |
+
+در [فایل‌های انتشار](https://github.com/WhoisGray/Bayan/releases/latest) برای هر بسته یک فایل `.sha256` نیز هست. پس از دانلود بسته و فایل هش همان نسخه، روی مک دستور `shasum -a 256 ~/Downloads/Bayan-macos-arm64.dmg` را اجرا کنید (برای مک Intel نام فایل را به `Bayan-macos-x64.dmg` تغییر دهید). هش خروجی را با فایل `.sha256` همان انتشار مقایسه کنید؛ اگر متفاوت بود نصب نکنید. بیان بیشتر روی مک‌های Apple Silicon آزمایش شده است؛ [وضعیت پروژه](#وضعیت-پروژه) را ببینید.
 
 <details>
-<summary><b>macOS می‌گوید بیان باز نمی‌شود</b></summary>
+<summary><b>نصب روی مک (هشدار Gatekeeper برای برنامهٔ بدون امضای توسعه‌دهنده)</b></summary>
 
-فایل DMG را باز کنید و بیان را به پوشهٔ Applications بکشید. بیان با گواهی توسعه‌دهندهٔ Apple امضا نشده است، برای همین ممکن است macOS بگوید نمی‌تواند آن را باز کند یا بررسی کند. برای اجازه دادن:
+۱. DMG مناسب مک خود را از پیوندهای بالا دریافت کنید و ترجیحاً هش آن را بررسی کنید. فایل را باز کنید و **Bayan** را به **Applications** بکشید.
+۲. از Finder به **Applications → Bayan** بروید و برنامه را باز کنید. اگر macOS به دلیل تأیید نشدن توسعه‌دهنده مانع اجرا شد، هشدار را ببندید.
+۳. در **System Settings → Privacy & Security** پایین بروید و در بخش **Security** کنار پیام Bayan، گزینهٔ **Open Anyway** را بزنید و سپس **Open** را تأیید کنید. این گزینه ممکن است تنها پس از نخستین تلاش برای باز کردن ظاهر شود؛ برای نسخهٔ تازه نیز شاید لازم باشد مراحل را تکرار کنید.
 
-1. یک بار بیان را باز کنید و هشدار را ببندید.
-2. به **System Settings ← Privacy & Security** بروید، پایین صفحه کنار پیام مربوط به بیان روی **Open Anyway** بزنید.
-
-یا این فرمان را یک بار در Terminal اجرا کنید:
+بیان با Apple Developer ID تأیید و notarize نشده است. فقط برای نسخه‌ای که به آن اعتماد دارید استثنا بگذارید؛ Gatekeeper را برای همهٔ برنامه‌ها غیرفعال نکنید. اگر **Open Anyway** در دسترس نیست و فایل دانلودشده را بررسی کرده‌اید، فرمان زیر فقط مشخصهٔ قرنطینهٔ **Bayan** را حذف می‌کند:
 
 <div dir="ltr">
 
@@ -66,7 +67,7 @@ xattr -dr com.apple.quarantine /Applications/Bayan.app
 
 </div>
 
-این کار را فقط برای نسخه‌ای انجام دهید که از صفحهٔ نسخه‌ها دانلود کرده‌اید؛ می‌توانید آن را با SHA-256 منتشرشده مقایسه کنید.
+اگر macOS اعلام کرد برنامه خراب است یا هش فایل متفاوت بود، به‌جای دور زدن هشدار فایل را دوباره دانلود کنید.
 
 </details>
 

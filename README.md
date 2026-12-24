@@ -37,30 +37,31 @@ Speech recognition is local: your audio stays on your machine.
 
 ## Download
 
-| System | File |
-| --- | --- |
-| macOS, Apple Silicon | [`Bayan-macos-arm64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-arm64.dmg) |
-| macOS, Intel | [`Bayan-macos-x64.dmg`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-x64.dmg) |
-| Windows | [`Bayan-windows-x64-setup.exe`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-windows-x64-setup.exe) |
-| Linux (Debian, Ubuntu) | [`Bayan-linux-amd64.deb`](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-linux-amd64.deb) |
+[**Download the latest release**](https://github.com/WhoisGray/Bayan/releases/latest) · [Browse older versions](https://github.com/WhoisGray/Bayan/releases)
 
-All versions and SHA-256 checksums are on the [releases page](https://github.com/WhoisGray/Bayan/releases). So far Bayan has been tested mostly on Apple Silicon Macs; see [project status](#project-status).
+| Your computer | Download | How to choose |
+| --- | --- | --- |
+| Mac with Apple silicon (M1/M2/M3/M4 or newer) | [macOS ARM64 DMG](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-arm64.dmg) | Apple menu → **About This Mac** → **Chip** |
+| Mac with Intel processor | [macOS Intel DMG](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-macos-x64.dmg) | Apple menu → **About This Mac** → **Processor** |
+| Windows x64 | [Windows installer](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-windows-x64-setup.exe) | 64-bit Intel/AMD PC |
+| Debian/Ubuntu x64 | [Linux DEB](https://github.com/WhoisGray/Bayan/releases/latest/download/Bayan-linux-amd64.deb) | 64-bit Intel/AMD PC |
+
+The [release assets](https://github.com/WhoisGray/Bayan/releases/latest) include matching `.sha256` files. After downloading both the installer and its checksum, verify on macOS with `shasum -a 256 ~/Downloads/Bayan-macos-arm64.dmg` (substitute `Bayan-macos-x64.dmg` for an Intel Mac). Compare the output hash to the matching `.sha256` file on the **same release**; if it differs, do not install. Bayan has mostly been tested on Apple silicon Macs; see [project status](#project-status).
 
 <details>
-<summary><b>macOS says Bayan cannot be opened</b></summary>
+<summary><b>Install on macOS (unsigned app / Gatekeeper warning)</b></summary>
 
-Open the DMG and drag Bayan to the Applications folder. Bayan is not signed with an Apple developer certificate, so macOS may say it cannot be opened or cannot check it for malicious software. To allow it:
+1. Download the DMG for your Mac from the release links above. Verify its checksum if possible. Open the DMG and drag **Bayan** into **Applications**.
+2. In Finder, open **Applications → Bayan**. If macOS blocks it because it cannot verify the developer, dismiss the warning.
+3. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** for Bayan. Confirm **Open** when prompted. This option may appear only after the first blocked attempt; repeat for a newly downloaded version if necessary.
 
-1. Try to open Bayan once, then close the warning.
-2. Open **System Settings → Privacy & Security**, scroll down, and choose **Open Anyway** beside the message about Bayan.
-
-Or run this once in Terminal:
+Bayan is not notarized with an Apple Developer ID. Use this exception only for a release you trust; do not disable Gatekeeper globally. If the **Open Anyway** option is unavailable and you have verified the downloaded file, this Terminal command removes the quarantine attribute **only from Bayan**, not from other apps:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Bayan.app
 ```
 
-Only do this for a copy you downloaded from the releases page; you can compare it with the published SHA-256 checksum.
+If macOS reports that the app is damaged or the checksum differs, download it again instead of bypassing the warning.
 
 </details>
 
