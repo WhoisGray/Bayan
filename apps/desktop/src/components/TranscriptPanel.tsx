@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createTranscriptFollower } from './transcript-follow'
 import { AudioLines, Copy, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
+import type { DisplayProjection } from '../../../../packages/transcript-utils/projection.ts'
 import { active, askToClear, audio, committed, exportSelected, hasTranscript, liveProjection, notice, partial, settings } from '../store'
 import { useStoreRevision } from '../react-store'
 import SegmentCard from './SegmentCard'
@@ -10,12 +11,21 @@ import AudioPlayer from './AudioPlayer'
 import DetectSpeakers from './DetectSpeakers'
 import { copyTranscript } from './copy-transcript'
 
+const TranscriptRows = memo(function TranscriptRows({ projection, showTimes, partialIds, followPlayback, onWordMount, fontSize }: {
+  projection: DisplayProjection; showTimes: boolean; partialIds: Set<string> | undefined
+  followPlayback: (element: HTMLElement) => void; onWordMount: (element: HTMLSpanElement | null) => void; fontSize: number
+}) {
+  return <div className="segments" aria-live="polite" style={{ fontSize: fontSize + 'px' }}>
+    {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={!!partialIds && !partialIds.has(segment.id)} />)}
+  </div>
+})
+
 export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
   useStoreRevision()
   const [showTimes, setShowTimes] = useState(true)
   const projection = liveProjection(settings.textVersion)
+  const partialIds = useMemo(() => partial.value.length ? new Set(committed.value.map(segment => segment.id)) : undefined, [committed.value, committed.value.length, partial.value.length > 0])
   // With several speakers, provisional segments sit between committed ones.
-  const done = partial.value.length ? new Set(committed.value.map(segment => segment.id)) : undefined
   const panel = useRef<HTMLElement>(null)
   const follower = useRef<ReturnType<typeof createTranscriptFollower> | null>(null)
   useLayoutEffect(() => {
@@ -56,8 +66,6 @@ export default function TranscriptPanel({ emptyText }: { emptyText: string }) {
     {!!audio.seconds && <div className="player-bar"><AudioPlayer />{hasTranscript.value && <p className="hint">{t('player_word_hint')}</p>}</div>}
     <DetectSpeakers />
     {!hasTranscript.value ? <div className="empty"><div className="empty-icon"><AudioLines size={28} strokeWidth={1.5} /></div><h3>{t('empty_title')}</h3><p>{emptyText}</p></div>
-      : <div className="segments" aria-live="polite" style={{ fontSize: settings.fontSize + 'px' }}>
-        {projection.segments.map((segment, index) => segment.units.length > 0 && <SegmentCard key={segment.id} segment={segment} startMs={segment.startMs} endMs={segment.endMs} index={index + 1} showTime={showTimes} onPlaybackFollow={followPlayback} onWordMount={onWordMount} partial={!!done && !done.has(segment.id)} />)}
-      </div>}
+      : <TranscriptRows projection={projection} showTimes={showTimes} partialIds={partialIds} followPlayback={followPlayback} onWordMount={onWordMount} fontSize={settings.fontSize} />}
   </section>
 }

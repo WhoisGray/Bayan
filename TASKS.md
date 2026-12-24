@@ -1,5 +1,7 @@
 # Tasks
 
+Long-session responsiveness and CI (2026-12-24): REVIEW. Frontend regression with 600 segments, `npm test` (114) and `npm run build` pass. Memoized row trees and CSS off-screen rendering are intended to reduce playback/status repaint cost; native long-meeting latency, memory use, editing/search scroll and other webviews still need measurement. Checks retains all jobs with cached npm downloads preferred; the two canceled upstream macOS jobs had no step logs, so root cause and a hosted fix are not confirmed. Bilingual download and Gatekeeper text needs a real GitHub/macOS install check.
+
 Bayan v0.5.0 (2026-12-14): REVIEW. Close preference, always-available tray access and fixed releases link pass `npm test` (113), `npm run build` and desktop `cargo test --locked` (68 passed, 4 ignored). Still open: verify close choices and tray behavior in the native app, then check Windows and Linux builds and runtime behavior. No local release bundle was built.
 
 README front page (2026-12-14): REVIEW, on `feat/readme`, not pushed. Still open: look at both pages on GitHub after pushing (badges, collapsible sections, Persian heading links, download links); record a short demo GIF and replace the marked comment; replace the README screenshots.
