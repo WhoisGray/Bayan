@@ -1,6 +1,6 @@
 # Tasks
 
-Mac CI runner queue (2026-12-24): REVIEW. PR #2 and merged-main Checks both failed because one macOS job never started and was canceled after 15 minutes in the queue. Consolidate the three macOS checks into one job without removing test commands; YAML parsed locally, but wait for the hosted workflow to prove it passes and compare elapsed times before marking this fixed.
+Mac CI runner queue (2026-12-24): REVIEW. PR #2 and merged-main Checks both failed because one macOS job never started and was canceled after 15 minutes in the queue. Consolidate the three macOS checks into one job without removing test commands; YAML parsed locally; hosted PR #3 run 51545280899 passed all eight checks, including macOS. Repeat a hosted run and compare elapsed times before claiming the runner-queue problem or overall speed is solved.
 
 Long-session responsiveness and CI (2026-12-24): REVIEW. Frontend regression with 600 segments, `npm test` (114) and `npm run build` pass. Memoized row trees and CSS off-screen rendering are intended to reduce playback/status repaint cost; native long-meeting latency, memory use, editing/search scroll and other webviews still need measurement. Checks retains all jobs with cached npm downloads preferred; the two canceled upstream macOS jobs had no step logs, so root cause and a hosted fix are not confirmed. Bilingual download and Gatekeeper text needs a real GitHub/macOS install check.
 
