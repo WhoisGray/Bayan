@@ -3,7 +3,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Button } from 'glisse'
 import { Check, ChevronDown, ChevronUp, Copy, Redo2, Undo2 } from 'lucide-react'
 import { analyzeText, type TextVersion } from '../../../../packages/transcript-utils/index.ts'
-import type { DisplaySegment, DisplayUnit } from '../../../../packages/transcript-utils/projection.ts'
+import type { DisplayProjection, DisplaySegment, DisplayUnit } from '../../../../packages/transcript-utils/projection.ts'
 import { t, formatNumber } from '../i18n'
 import { audio, canRedoEdit, canUndoEdit, clearDisplayEdits, edits, exportSelected, hasTranscript, isPlayingAt, notice, projectionFor, redoDisplayEdit, seek, setDisplayEdit, settings, transcript, undoDisplayEdit, view } from '../store'
 import { useStoreRevision, useStoreSelector } from '../react-store'
@@ -64,6 +64,15 @@ const EditorSegment = memo(function EditorSegment({ segment, index, selected, re
       </Fragment>)}
     </p>
   </article>
+})
+
+const EditorRows = memo(function EditorRows({ projection, selectedId, register, fontSize }: {
+  projection: DisplayProjection; selectedId: string | undefined
+  register: (id: string, element: HTMLElement | null) => void; fontSize: number
+}) {
+  return <div className="segments editor" style={{ fontSize: fontSize + 'px' }}>
+    {projection.segments.map((segment, index) => <EditorSegment key={segment.id} segment={segment} index={index} selected={selectedId === segment.id} register={register} />)}
+  </div>
 })
 
 export default function EditorView() {
@@ -138,7 +147,7 @@ export default function EditorView() {
         {settings.textVersion === 'normalized' && <p className="hint pad">{t('normalized_note')}</p>}
         {editedCount > 0 && <p className="hint pad">{settings.locale === 'fa' ? 'ویرایش‌های شما حفظ می‌شوند؛ تغییر تنظیمات متن هوشمند ممکن است متن عادی‌سازی‌شده را تغییر دهد.' : 'Your edits are preserved; changing Smart Text settings may change the normalized text.'}</p>}
         {exportError && <p className="message error" role="alert">{t('editor_export_error')} {exportError}</p>}
-        <div className="segments editor" style={{ fontSize: settings.fontSize + 'px' }}>{projection.segments.map((segment, index) => <EditorSegment key={segment.id} segment={segment} index={index} selected={selected?.id === segment.id} register={register} />)}</div>
+        <EditorRows projection={projection} selectedId={selected?.id} register={register} fontSize={settings.fontSize} />
       </section>}
     {hasTranscript.value && <SummaryPanel disabled={!!exportError} />}
   </div>
